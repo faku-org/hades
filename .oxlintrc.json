@@ -1,5 +1,12 @@
 {
   "$schema": "./node_modules/oxlint/configuration_schema.json",
   "extends": ["./node_modules/@wefaber/config/oxlint.json"],
-  "ignorePatterns": ["dist", "node_modules", "fixes"]
+  "ignorePatterns": [
+    "dist",
+    "node_modules",
+    "fixes",
+    "apps/web/dist",
+    "data",
+    "**/dist/**"
+  ]
 }

@@ -1,41 +1,64 @@
 # hades — Architecture
 
-Extends the WeFaber house architecture (`~/.claude/standards/ARCHITECTURE.md`). List only project specifics and deviations here; a deviation needs an ADR in `docs/adr/`.
+Extiende la arquitectura interna de WeFaber (`~/.claude/standards/ARCHITECTURE.md`). Acá van solo los detalles del proyecto y las desviaciones; una desviación necesita un ADR en `docs/adr/`.
 
-<!-- AI agents: fill every [TODO] from the real request and code before calling the scaffold done. -->
+## Propósito y alcance
 
-## Purpose and scope
+Hades administra un servidor de Discord desde un panel web: tickets, moderación, AutoMod, roles por reacción, embeds y comandos personalizados. Lo usan dueños y staff de servidores que invitan al bot y entran con Discord.
 
-[TODO: what this app does, who uses it, what is explicitly out of scope.]
+Fuera de alcance por ahora: multi-tenant con facturación, bots shardeados, automatizaciones fuera de Discord.
 
-## System shape
+## Forma del sistema
 
-- **Frontend:** `src/` — Vite + React 19 + TypeScript (strict), SWC, Tailwind v4, `@wefaber/tokens` and `@wefaber/ui`.
-- **Backend / data:** [TODO: none, or Bun/Elysia + GraphQL + database. State where data lives and who can read it.]
-- **Jobs / integrations:** [TODO: none, or list them.]
+Monorepo Bun con workspaces:
 
-## Directory map
+- **`packages/core`** — `bun:sqlite` (schema, migraciones simples, repos), settings por servidor, tipos, validación/normalización de embeds, constructor de transcripciones HTML, utilidades de comandos/duraciones/emojis y tests.
+- **`apps/bot`** — cliente discord.js con gateway. Registra comandos slash por servidor, escucha interacciones y mensajes para tickets, comandos por prefijo, roles por reacción y eventos de AutoMod. Escribe un latido (`bot_status`) en SQLite.
+- **`apps/api`** — shell Elysia con GraphQL Yoga + Pothos. Expone `/graphql`, `/auth/*` (OAuth2 de Discord), `/api/me`, `/transcripts/:id` (con sesión), `/health` y sirve `apps/web/dist`. Habla con Discord por REST (`RestDiscord`) o simula con `DemoDiscord` en modo demo.
+- **`apps/web`** — panel Vite + React 19. Un solo nivel de menú lateral con diez secciones; datos por GraphQL (`fetch` + cookie de sesión).
+
+Bot y API comparten el mismo archivo SQLite (`DATABASE_PATH`). El bot es el único que mantiene el gateway; la API nunca abre una conexión de gateway.
+
+## Autenticación y permisos
+
+- OAuth2 con scopes `identify guilds`. Sesiones opacas guardadas en la tabla `sessions`; cookie `hades_session` HttpOnly, SameSite=Lax; cookie `hades_oauth_state` para CSRF.
+- Un servidor es administrable si el usuario es dueño, tiene Manage Guild o Administrator, y el bot está presente.
+- En desarrollo sin credenciales, `/auth/demo` crea una sesión del usuario y servidor demo. `DEMO_MODE` se fuerza a `false` en producción salvo `ALLOW_DEMO_IN_PRODUCTION=true`.
+
+## Mapa de directorios
 
 ```text
-src/          application code
-fixes/        annotations saved from dev (fixes/annotations/<project>/<timestamp>.json)
-docs/         documentation and ADRs
+packages/core/src/     db.ts, embeds.ts, transcript.ts, types.ts, utils.ts, index.ts
+packages/core/tests/   tests unitarios (bun test)
+apps/bot/src/          index.ts, runtime.ts, commands.ts, tickets.ts, customCommands.ts, reactionRoles.ts, automod.ts
+apps/api/src/          index.ts, config.ts, auth.ts, discord.ts, schema.ts, seed.ts, fixtures.ts
+apps/web/src/          App.tsx, Landing.tsx, Panel.tsx, PanelContext.tsx, sections/, components/, lib/, styles.css
+apps/web/public/       favicon.svg
+docs/                  índice de documentación y ADRs
+fixes/                 anotaciones del overlay de desarrollo
 ```
 
-## Data and privacy
+## Datos y privacidad
 
-[TODO: what data is collected, where it is stored, retention, secrets in `.env` outside the repo.]
+SQLite local (`./data/hades.db` por defecto) con: `guild_settings`, `tickets`, `ticket_messages`, `transcripts`, `warnings`, `mod_cases`, `custom_commands`, `embed_messages`, `ticket_panels`, `reaction_role_groups`, `reaction_role_entries`, `automod_rules`, `sessions`, `bot_status`, `activity`.
 
-## Quality gates
+- Las transcripciones contienen mensajes de tickets y quedan en SQLite; se sirven solo con sesión que administra el servidor.
+- Los tokens y secretos viven en `.env` fuera del repo (server side: `~/deploy/env/`). Nunca se commitean.
+- El modo demo usa datos ficticios y no toca la API de Discord.
 
-- `bun run check` runs typecheck, oxlint (`@wefaber/config`), oxfmt, tests, `wefaber-quality` and `wefaber-slop`.
-- CI: `.github/workflows/checks.yml` calls `wefaber/.github/.github/workflows/ci.yml@main`.
-- Annotations live in `fixes/annotations/<project>/`, one timestamped JSON per save.
+## Calidad
+
+- `bun run check` corre typecheck (los cuatro workspaces), oxlint (`@wefaber/config`), oxfmt `--check`, tests, `wefaber-quality --max-issues 0` y `wefaber-slop --max-slop 15`.
+- `apps/web/wefaber-quality.config.ts` silencia reglas con motivo (colores elegidos por el usuario, tamaño de secciones, duplicados de formularios); ver `DESIGN.md`.
+- Tests unitarios en `packages/core/tests/core.test.ts` cubren duraciones, utilidades, normalización de embeds, transcripciones y repos SQLite.
+- Smoke/QA con navegador real (Edge headless) sobre el build servido por la API en modo demo.
 
 ## Deploy
 
-[TODO: none yet, or branch → PR → merge to `main` → workflow → health check. Blue/green when there is a server.]
+No hay remoto ni runner configurado todavía. Cuando se cree el repo remoto en `faku-org`: rama → PR → revisión → merge a `main`; el workflow de deploy debe construir (`bun run build`), publicar, correr API y bot como unidades systemd separadas con Blue/Green y health check real de `/health` y del panel.
 
-## Deviations from house standards
+## Desviaciones de los estándares de la casa
 
-[TODO: none, or ADR links.]
+- **UI sin `@wefaber/tokens` ni `@wefaber/ui`**: el panel usa tokens CSS propios (`--bg`, `--surface`, `--text`, `--accent`, etc.) y primitivas en `apps/web/src/components/ui.tsx`, con Geist self-hosteado vía Fontsource. Motivo: el scaffold se migró desde una base propia y el diseño quedó aprobado visualmente; migrar a los paquetes de la casa queda como tarea aparte.
+- **TypeScript `^7.1.2`** en la raíz (el scaffold de la casa pinea `~6.0.3` por la API clásica del compiler). `wefaber-quality` corre hoy sin problemas con TS 7; si una actualización lo rompe, volver a `~6.0.3`.
+- **Sin runner de deploy todavía**: el repo es local y no tiene remote.

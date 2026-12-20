@@ -1,30 +1,118 @@
-# hades
+# Hades
 
-<!-- One paragraph: who this is for, what it does, and why it exists. -->
+Bot de Discord en TypeScript con panel web de administración. Sirve para moderar un servidor sin escribir comandos a ciegas: tickets con transcripción, sanciones, AutoMod nativo de Discord, roles por reacción, embeds y comandos personalizados, todo desde un panel que autoguarda.
 
 ## Stack
 
-Vite (on Bun) + React 19 + TypeScript (strict), SWC, Tailwind v4, `@wefaber/tokens`, `@wefaber/ui`, `runeicons-react`, motion, animejs, `@wefaber/annotate`, oxlint, oxfmt, `@wefaber/quality`, `@wefaber/slop`.
+Bun + TypeScript (strict) + Vite + React 19. API con Elysia + GraphQL Yoga + Pothos, SQLite vía `bun:sqlite`, bot con discord.js. Panel con CSS propio sobre tokens por rol (ver `DESIGN.md`), `runeicons-react`, Geist.
 
-## Getting started
+## Estructura
+
+- `packages/core/` — base SQLite, tipos, settings, validación de embeds, transcripciones y utilidades compartidas. Tests en `packages/core/tests/`.
+- `apps/bot/` — bot de Discord (gateway): tickets, comandos slash, comandos por prefijo, roles por reacción, AutoMod y heartbeat.
+- `apps/api/` — API REST + GraphQL, OAuth2 de Discord, modo demo, entrega del panel compilado.
+- `apps/web/` — panel web React.
+
+## Empezar
 
 ```bash
 bun install
-bun dev
-bun run check
+cp .env.example .env
 ```
 
-Annotations made in dev with the overlay (`Alt+Shift+A`, `@wefaber/annotate`) are saved to `fixes/annotations/<project>/<timestamp>.json`, one file per save (history is kept).
+Sin credenciales de Discord, el modo demo arranca solo (fuera de producción):
 
-## Structure
+```bash
+bun run dev:api   # API en http://localhost:3000
+bun run dev:web   # panel en http://localhost:5173
+```
 
-- `src/` — application code (`app/`, `features/`, `components/`, `lib/`, `styles/`, `i18n/` as it grows).
-- `fixes/annotations/` — historical JSON annotations written by the dev overlay (one file per save).
-- `docs/` — index of project documentation.
-- `ARCHITECTURE.md`, `DESIGN.md` — project specifics; both extend the WeFaber house standards.
+Abrí `http://localhost:5173` y entrá con «Probar en modo demo». El servidor `demo-guild` trae tickets, transcripciones, sanciones, comandos y reglas de ejemplo; las acciones contra Discord se simulan.
 
-## Documentation
+Para probar el build servido por la propia API (un solo proceso):
 
-- [docs/README.md](docs/README.md) — documentation index.
-- [ARCHITECTURE.md](ARCHITECTURE.md) — shape, data, deploy and deviations.
-- [DESIGN.md](DESIGN.md) — theme, components and design decisions.
+```bash
+bun run build
+DEMO_MODE=true PORT=3111 PUBLIC_URL=http://localhost:3111 bun run start
+```
+
+## Configurar Discord
+
+1. Creá una aplicación en el Discord Developer Portal y un bot.
+2. En **Bot → Privileged Gateway Intents**, activá **Server Members Intent** y **Message Content Intent** (el bot los necesita para roles, tickets y comandos por prefijo).
+3. En **OAuth2**, agregá el redirect `${PUBLIC_URL}/auth/callback` y copiá Client ID y Client Secret.
+4. Invitá el bot con los permisos que uses (ver más abajo) y definí `DISCORD_BOT_TOKEN`.
+5. Completá `.env` (ver `.env.example`) y levantá API y bot:
+
+```bash
+bun run dev:api
+bun run dev:bot
+```
+
+En producción: `bun run build`, `NODE_ENV=production`, `PUBLIC_URL=https://tu-dominio` y `DEMO_MODE=false`. La API sirve `apps/web/dist` y expone `/graphql`, `/auth/*`, `/api/me` y `/transcripts/:id`.
+
+### Permisos sugeridos del bot
+
+Ver canales, gestionar canales, gestionar roles (solo si usás roles por reacción), gestionar mensajes, expulsar miembros, banear miembros, moderar miembros (timeout), leer historial de mensajes y adjuntar archivos (transcripciones por DM).
+
+## Qué incluye
+
+### Tickets
+
+- Panel publicado desde el panel web con un botón; al tocarlo se abre un modal con asunto y detalle.
+- Crea un canal privado por ticket, con mensaje de bienvenida, botones para reclamar, agregar/quitar usuarios y cerrar.
+- Al cerrar genera una transcripción HTML, la guarda en SQLite, la envía por DM a quien abrió el ticket (si está activado) y la deja descargable desde el panel.
+- Ajustes: categoría y canal de transcripciones, rol de staff, mensaje de bienvenida, máximo de tickets abiertos por usuario, color de acento, textos del modal.
+
+### Moderación
+
+Comandos slash (con permisos y jerarquía comprobadas):
+
+`/ban`, `/kick`, `/timeout`, `/untimeout`, `/warn`, `/warnings`, `/purge`, `/slowmode`, `/lock`, `/unlock`, `/userinfo`, `/serverinfo`, `/ayuda`.
+
+Cada sanción queda registrada en la base y se ve en el panel (Sanciones).
+
+### AutoMod
+
+Crea, edita y borra reglas nativas de Discord AutoMod desde el panel: palabras clave, presets, límite de menciones, allowlist, bloquear mensaje, canal de alertas, timeout y exenciones. El bot registra las ejecuciones (bloqueos) para mostrarlas en la actividad.
+
+### Roles por reacción
+
+Publicá un mensaje con reacciones unicode o personalizadas (`<:nombre:id>`) mapeadas a roles. El bot asigna o quita el rol al reaccionar y quitar la reacción.
+
+### Embeds
+
+Editor con vista previa estilo Discord: contenido, título, descripción, color, autor, footer, imagen, thumbnail y campos (hasta 25). Se envía al canal elegido y queda en el historial.
+
+### Comandos personalizados
+
+Se disparan con el prefijo configurable del servidor (`!nombre` por defecto). Texto obligatorio, embed opcional, borrar el mensaje disparador y variables `{user}`, `{username}`, `{server}`, `{count}`, `{channel}`. Se pueden activar, desactivar, editar y eliminar.
+
+## Verificación
+
+```bash
+bun run typecheck
+bun run format
+bun run check      # typecheck + oxlint + oxfmt --check + tests + quality + slop
+bun test
+bun run build
+```
+
+`bun run check` es el mismo gate que corre CI (`.github/workflows/checks.yml` llama al workflow reutilizable de `wefaber/.github`).
+
+## Ideas para seguir
+
+- Bienvenida y despedida por canal con imagen y autoroles al entrar.
+- Panel de logs por eventos (mensajes editados/borrados, entradas y salidas, cambios de rol).
+- Sistema de niveles/XP por actividad y roles por nivel.
+- Recordatorios y mensajes programados.
+- Encuestas con botones y sorteo con requisitos de participación.
+- Filtros de AutoMod adicionales (enlaces, menciones masivas) con vista previa de coincidencias.
+- Despliegue del bot y API en un mismo contenedor o unidad systemd con Blue/Green y health check.
+- Tests de integración del flujo de botones/modales con un cliente falso de discord.js.
+
+## Documentación
+
+- [ARCHITECTURE.md](ARCHITECTURE.md) — forma del sistema, datos, calidad y deploy.
+- [DESIGN.md](DESIGN.md) — tema, componentes, pantallas y decisiones visuales.
+- [docs/README.md](docs/README.md) — índice de documentación.
