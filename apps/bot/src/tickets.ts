@@ -154,20 +154,28 @@ async function createTicketFromModal(
     await interaction.editReply({ content: message })
   }
 
-  if (!settings.ticketCategoryId || !settings.ticketStaffRoleId) {
+  if (!settings.ticketCategoryId || settings.ticketStaffRoleIds.length === 0) {
     return failCreate(
       'El sistema de tickets todavía no está configurado. Avisale al staff.',
     )
   }
-  const [category, staffRole, me] = await Promise.all([
+  const [category, staffRolesRaw, me] = await Promise.all([
     guild.channels.fetch(settings.ticketCategoryId).catch(() => null),
-    guild.roles.fetch(settings.ticketStaffRoleId).catch(() => null),
+    Promise.all(
+      settings.ticketStaffRoleIds.map((roleId) =>
+        guild.roles.fetch(roleId).catch(() => null),
+      ),
+    ),
     guild.members.fetchMe().catch(() => null),
   ])
   if (!category || category.type !== ChannelType.GuildCategory) {
     return failCreate('La categoría de tickets ya no existe. Avisale al staff.')
   }
-  if (!staffRole)
+  const staffRoles = staffRolesRaw.filter(
+    (role): role is NonNullable<typeof role> =>
+      Boolean(role && !role.managed && role.id !== guild.id),
+  )
+  if (staffRoles.length === 0)
     return failCreate(
       'El rol de staff configurado ya no existe. Avisale al staff.',
     )
@@ -217,7 +225,7 @@ async function createTicketFromModal(
             PermissionFlagsBits.EmbedLinks,
           ],
         },
-        {
+        ...staffRoles.map((staffRole) => ({
           id: staffRole.id,
           allow: [
             PermissionFlagsBits.ViewChannel,
@@ -227,7 +235,7 @@ async function createTicketFromModal(
             PermissionFlagsBits.EmbedLinks,
             PermissionFlagsBits.ManageMessages,
           ],
-        },
+        })),
         {
           id: me.id,
           allow: [
@@ -269,10 +277,13 @@ async function createTicketFromModal(
       .setTimestamp()
 
     const welcome = await channel.send({
-      content: `<@${interaction.user.id}> · <@&${staffRole.id}>`,
+      content: `<@${interaction.user.id}> · ${staffRoles.map((role) => `<@&${role.id}>`).join(' ')}`,
       embeds: [embed],
       components: [welcomeButtons()],
-      allowedMentions: { users: [interaction.user.id], roles: [staffRole.id] },
+      allowedMentions: {
+        users: [interaction.user.id],
+        roles: staffRoles.map((role) => role.id),
+      },
     })
     setTicketWelcomeMessage(db, ticket.id, welcome.id)
     logActivity(

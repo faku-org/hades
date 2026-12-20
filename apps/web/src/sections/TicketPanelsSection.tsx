@@ -24,6 +24,7 @@ import {
   TextAreaField,
   TextField,
 } from '../components/ui.tsx'
+import { ColorPicker } from '../components/ColorPicker.tsx'
 
 export function TicketPanelsSection() {
   const { guildId, resources, settings, notify } = usePanel()
@@ -149,16 +150,10 @@ export function TicketPanelsSection() {
               />
               <FieldShell label="Color de acento">
                 <div className="color-field">
-                  <input
-                    type="color"
-                    className="color-picker"
-                    aria-label="Elegir color de acento"
-                    value={
-                      /^#[0-9a-fA-F]{6}$/.test(accentColor)
-                        ? accentColor
-                        : '#b7f36b'
-                    }
-                    onChange={(event) => setAccentColor(event.target.value)}
+                  <ColorPicker
+                    label="Elegir color de acento"
+                    value={accentColor}
+                    onChange={setAccentColor}
                   />
                   <input
                     className="input mono"

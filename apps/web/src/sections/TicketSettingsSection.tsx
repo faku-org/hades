@@ -18,6 +18,8 @@ import {
   TextField,
   Toggle,
 } from '../components/ui.tsx'
+import { ColorPicker } from '../components/ColorPicker.tsx'
+import { RoleCombobox } from '../components/RoleCombobox.tsx'
 
 type SettingsDraft = Omit<
   GuildSettings,
@@ -80,7 +82,12 @@ export function TicketSettingsSection() {
 
   const missing: string[] = []
   if (!draft.ticketCategoryId) missing.push('una categoría para los tickets')
-  if (!draft.ticketStaffRoleId) missing.push('un rol de staff')
+  if (draft.ticketStaffRoleIds.length === 0) missing.push('un rol de staff')
+  const staffNames =
+    resources.roles
+      .filter((role) => draft.ticketStaffRoleIds.includes(role.id))
+      .map((role) => `@${role.name}`)
+      .join(' ') || 'Staff'
 
   return (
     <>
@@ -130,16 +137,20 @@ export function TicketSettingsSection() {
                   set('ticketCategoryId', event.target.value || null)
                 }
               />
-              <SelectField
-                label="Rol de staff"
-                hint="Puede ver, escribir y reclamar todos los tickets. También puede agregar o quitar usuarios."
-                placeholder="Sin asignar"
-                options={roleOptions}
-                value={draft.ticketStaffRoleId ?? ''}
-                onChange={(event) =>
-                  set('ticketStaffRoleId', event.target.value || null)
-                }
-              />
+              <FieldShell
+                label="Roles de staff"
+                htmlFor="ticket-staff-roles"
+                hint="Pueden ver, escribir y reclamar todos los tickets, y agregar o quitar usuarios. Escribí para buscar y elegí uno o varios roles."
+              >
+                <RoleCombobox
+                  id="ticket-staff-roles"
+                  ariaLabel="Roles de staff"
+                  options={roleOptions}
+                  value={draft.ticketStaffRoleIds}
+                  onChange={(ids) => set('ticketStaffRoleIds', ids)}
+                  placeholder="Sin asignar"
+                />
+              </FieldShell>
               <SelectField
                 label="Canal de transcripciones"
                 hint="Al cerrar un ticket, el HTML con todos los mensajes se envía a este canal. Las transcripciones también quedan en el panel."
@@ -174,8 +185,8 @@ export function TicketSettingsSection() {
                 archivos y lee el historial.
               </li>
               <li>
-                <strong>Rol de staff:</strong> ve, escribe, adjunta, lee el
-                historial y gestiona mensajes.
+                <strong>Roles de staff:</strong> ven, escriben, adjuntan, leen
+                el historial y gestionan mensajes.
               </li>
               <li>
                 <strong>Hades:</strong> gestiona el canal para poder agregar
@@ -226,18 +237,10 @@ export function TicketSettingsSection() {
                   hint="Se usa en el panel, la bienvenida y el borde de los embeds. Formato hexadecimal, por ejemplo #b7f36b."
                 >
                   <div className="color-field">
-                    <input
-                      type="color"
-                      className="color-picker"
-                      aria-label="Elegir color de acento"
-                      value={
-                        /^#[0-9a-fA-F]{6}$/.test(draft.ticketAccentColor)
-                          ? draft.ticketAccentColor
-                          : '#b7f36b'
-                      }
-                      onChange={(event) =>
-                        set('ticketAccentColor', event.target.value)
-                      }
+                    <ColorPicker
+                      label="Elegir color de acento"
+                      value={draft.ticketAccentColor}
+                      onChange={(hex) => set('ticketAccentColor', hex)}
                     />
                     <input
                       className="input mono"
@@ -331,7 +334,7 @@ export function TicketSettingsSection() {
                 Vista previa del mensaje de entrada
               </span>
               <DiscordPreview
-                content={`@usuario · @${resources.roles.find((role) => role.id === draft.ticketStaffRoleId)?.name ?? 'Staff'}`}
+                content={`@usuario · ${staffNames}`}
                 embed={{
                   title: draft.ticketWelcomeTitle,
                   description: draft.ticketWelcomeDescription,

@@ -62,7 +62,7 @@ Ver canales, gestionar canales, gestionar roles (solo si usás roles por reacci�
 - Panel publicado desde el panel web con un botón; al tocarlo se abre un modal con asunto y detalle.
 - Crea un canal privado por ticket, con mensaje de bienvenida, botones para reclamar, agregar/quitar usuarios y cerrar.
 - Al cerrar genera una transcripción HTML, la guarda en SQLite, la envía por DM a quien abrió el ticket (si está activado) y la deja descargable desde el panel.
-- Ajustes: categoría y canal de transcripciones, rol de staff, mensaje de bienvenida, máximo de tickets abiertos por usuario, color de acento, textos del modal.
+- Ajustes: categoría, canales de transcripciones y registros, varios roles de staff (buscador con autocompletado y selección múltiple), mensaje de bienvenida, máximo de tickets abiertos por usuario, color de acento con selector propio, textos del modal.
 
 ### Moderación
 
@@ -78,7 +78,7 @@ Crea, edita y borra reglas nativas de Discord AutoMod desde el panel: palabras c
 
 ### Roles por reacción
 
-Publicá un mensaje con reacciones unicode o personalizadas (`<:nombre:id>`) mapeadas a roles. El bot asigna o quita el rol al reaccionar y quitar la reacción.
+Publicá un mensaje con reacciones unicode o personalizadas del servidor (selector de emojis con búsqueda de los emojis del servidor) mapeadas a uno o varios roles. El bot asigna o quita todos los roles al reaccionar y quitar la reacción.
 
 ### Embeds
 
@@ -102,6 +102,8 @@ bun run build
 
 ## Ideas para seguir
 
+- Bandeja de tickets en vivo: resumen, búsqueda, acciones de reclamar/cerrar/derivar desde el panel (ver `docs/fixes-2026-12-20-v0.1.3/README.md`).
+- Visor de transcripciones dentro del panel, con marcadores, referencias y enlaces para compartir con staff (ver fixes doc).
 - Bienvenida y despedida por canal con imagen y autoroles al entrar.
 - Panel de logs por eventos (mensajes editados/borrados, entradas y salidas, cambios de rol).
 - Sistema de niveles/XP por actividad y roles por nivel.

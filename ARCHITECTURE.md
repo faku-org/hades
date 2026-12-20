@@ -23,6 +23,8 @@ Bot y API comparten el mismo archivo SQLite (`DATABASE_PATH`). El bot es el úni
 
 - OAuth2 con scopes `identify guilds`. Sesiones opacas guardadas en la tabla `sessions`; cookie `hades_session` HttpOnly, SameSite=Lax; cookie `hades_oauth_state` para CSRF.
 - Un servidor es administrable si el usuario es dueño, tiene Manage Guild o Administrator, y el bot está presente.
+- El `state` de OAuth se guarda en `oauth_states` (un solo uso, 10 minutos) además de la cookie `hades_oauth_state`. Las sesiones demo se rechazan cuando `demoMode` está apagado.
+- `RestDiscord` traduce `errors` de Discord (por ejemplo `Invalid Form Body`) a mensajes con campo y motivo.
 - En desarrollo sin credenciales, `/auth/demo` crea una sesión del usuario y servidor demo. `DEMO_MODE` se fuerza a `false` en producción salvo `ALLOW_DEMO_IN_PRODUCTION=true`.
 
 ## Mapa de directorios
@@ -43,6 +45,7 @@ fixes/                 anotaciones del overlay de desarrollo
 
 SQLite local (`./data/hades.db` por defecto) con: `guild_settings`, `tickets`, `ticket_messages`, `transcripts`, `warnings`, `mod_cases`, `custom_commands`, `embed_messages`, `ticket_panels`, `reaction_role_groups`, `reaction_role_entries`, `automod_rules`, `sessions`, `bot_status`, `activity`.
 
+- Migraciones simples al abrir la base (`openDb`): agrega `guild_settings.ticket_staff_role_ids` (lista JSON de roles de staff, con backfill desde `ticket_staff_role_id`) y `reaction_roles.role_ids` (lista JSON de roles por emoji, con backfill desde `role_id`).
 - Las transcripciones contienen mensajes de tickets y quedan en SQLite; se sirven solo con sesión que administra el servidor.
 - Los tokens y secretos viven en `.env` fuera del repo (server side: `~/deploy/env/`). Nunca se commitean.
 - El modo demo usa datos ficticios y no toca la API de Discord.

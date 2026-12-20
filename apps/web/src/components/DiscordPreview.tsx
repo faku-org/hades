@@ -1,4 +1,5 @@
 import type { ReactNode } from 'react'
+import { ShieldCheck } from 'runeicons-react'
 import type { EmbedInput } from '../lib/types.ts'
 import { formatHexColorOrNull } from '../lib/format.ts'
 
@@ -34,7 +35,7 @@ export function DiscordPreview({
     <div className="discord-preview" aria-label="Vista previa en Discord">
       <div className="dc-message">
         <span className="dc-avatar" aria-hidden="true">
-          C
+          <ShieldCheck size={20} />
         </span>
         <div className="dc-body">
           <div className="dc-meta">

@@ -14,6 +14,8 @@
 
 ## Ideas pendientes
 
+- Bandeja de tickets en vivo con resumen, búsqueda y acciones desde el panel.
+- Visor de transcripciones dentro del panel con marcadores, referencias y enlaces para compartir.
 - Bienvenida/despedida y autoroles al entrar.
 - Logs por eventos del servidor.
 - Niveles/XP y roles por nivel.

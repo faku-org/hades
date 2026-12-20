@@ -2,7 +2,7 @@ export interface GuildSettings {
   guildId: string
   logChannelId: string | null
   ticketCategoryId: string | null
-  ticketStaffRoleId: string | null
+  ticketStaffRoleIds: string[]
   ticketTranscriptChannelId: string | null
   ticketPanelTitle: string
   ticketPanelDescription: string
@@ -114,7 +114,7 @@ export interface ReactionRole {
   messageId: string
   emoji: string
   label: string | null
-  roleId: string
+  roleIds: string[]
   createdAt: string
 }
 

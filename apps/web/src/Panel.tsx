@@ -21,7 +21,7 @@ import {
 import { gql, errorText } from './lib/api.ts'
 import { GUILD_BOOT_QUERY } from './lib/graphql.ts'
 import { useQuery } from './lib/hooks.ts'
-import { discordAvatarUrl, guildIconUrl, initials } from './lib/format.ts'
+import { discordAvatarUrl, initials } from './lib/format.ts'
 import type {
   GuildResources,
   GuildSettings,
@@ -45,6 +45,7 @@ import { TicketsSection } from './sections/TicketsSection.tsx'
 import { TicketSettingsSection } from './sections/TicketSettingsSection.tsx'
 import { TranscriptsSection } from './sections/TranscriptsSection.tsx'
 import { Button, Card, ErrorBlock } from './components/ui.tsx'
+import { GuildSwitcher } from './components/GuildSwitcher.tsx'
 
 type SectionId =
   | 'resumen'
@@ -375,36 +376,11 @@ export function Panel({ me }: { me: MeResponse }) {
           </div>
         </div>
 
-        <div className="guild-switcher">
-          <label htmlFor="guild-select">Servidor</label>
-          <div className="guild-select-row">
-            {guildIconUrl(guild.id, guild.icon, 64) ? (
-              <img
-                className="guild-icon"
-                src={guildIconUrl(guild.id, guild.icon, 64) ?? undefined}
-                alt=""
-              />
-            ) : (
-              <span
-                className="guild-icon guild-icon-fallback"
-                aria-hidden="true"
-              >
-                {initials(guild.name)}
-              </span>
-            )}
-            <select
-              id="guild-select"
-              value={guild.id}
-              onChange={(event) => selectGuild(event.target.value)}
-            >
-              {me.guilds.map((item) => (
-                <option key={item.id} value={item.id}>
-                  {item.name}
-                </option>
-              ))}
-            </select>
-          </div>
-        </div>
+        <GuildSwitcher
+          guilds={me.guilds}
+          value={guild.id}
+          onChange={selectGuild}
+        />
 
         <nav className="nav">
           {NAV.map((group) => (

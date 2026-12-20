@@ -138,7 +138,23 @@ export function demoResources(): GuildResources {
       managed: false,
     },
   ]
-  return { channels, roles }
+  const emojis = [
+    {
+      id: '900000000000000001',
+      name: 'fuego',
+      animated: false,
+      url: null,
+    },
+    { id: '900000000000000002', name: 'hades', animated: true, url: null },
+    {
+      id: '900000000000000003',
+      name: 'corona',
+      animated: false,
+      url: null,
+    },
+  ]
+
+  return { channels, roles, emojis }
 }
 
 export function defaultDemoAutomodRules(): AutoModRule[] {

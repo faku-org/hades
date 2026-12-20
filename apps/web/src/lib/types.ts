@@ -43,7 +43,7 @@ export interface GuildSettings {
   guildId: string
   logChannelId: string | null
   ticketCategoryId: string | null
-  ticketStaffRoleId: string | null
+  ticketStaffRoleIds: string[]
   ticketTranscriptChannelId: string | null
   ticketPanelTitle: string
   ticketPanelDescription: string
@@ -79,9 +79,17 @@ export interface Role {
   managed: boolean
 }
 
+export interface ResourceEmoji {
+  id: string
+  name: string
+  animated: boolean
+  url: string | null
+}
+
 export interface GuildResources {
   channels: Channel[]
   roles: Role[]
+  emojis: ResourceEmoji[]
 }
 
 export interface TicketPanel {
@@ -144,7 +152,7 @@ export interface ReactionRoleEntry {
   id: string
   emoji: string
   label: string | null
-  roleId: string
+  roleIds: string[]
 }
 
 export interface ReactionRoleGroup {

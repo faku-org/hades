@@ -50,6 +50,7 @@ CREATE TABLE IF NOT EXISTS guild_settings (
   log_channel_id TEXT,
   ticket_category_id TEXT,
   ticket_staff_role_id TEXT,
+  ticket_staff_role_ids TEXT,
   ticket_transcript_channel_id TEXT,
   ticket_panel_title TEXT NOT NULL DEFAULT '¿Necesitás ayuda?',
   ticket_panel_description TEXT NOT NULL DEFAULT 'Abrí un ticket y el equipo te responde lo antes posible.',
@@ -157,6 +158,7 @@ CREATE TABLE IF NOT EXISTS reaction_roles (
   emoji TEXT NOT NULL,
   label TEXT,
   role_id TEXT NOT NULL,
+  role_ids TEXT,
   created_at TEXT NOT NULL,
   UNIQUE (guild_id, message_id, emoji)
 );
@@ -240,7 +242,56 @@ export function openDb(
   }
   db.exec('PRAGMA foreign_keys = ON;')
   db.exec(SCHEMA)
+  migrate(db)
   return db
+}
+
+function parseIdList(raw: string | null | undefined): string[] | null {
+  if (!raw) return null
+  try {
+    const value = JSON.parse(raw) as unknown
+    if (!Array.isArray(value)) return null
+    return value.filter((item): item is string => typeof item === 'string')
+  } catch {
+    return null
+  }
+}
+
+/** Migraciones simples para bases creadas con versiones anteriores. */
+function migrate(db: Db): void {
+  const hasColumn = (table: string, column: string): boolean => {
+    const columns = db.query(`PRAGMA table_info(${table})`).all() as {
+      name: string
+    }[]
+    return columns.some((item) => item.name === column)
+  }
+  if (!hasColumn('guild_settings', 'ticket_staff_role_ids')) {
+    db.exec('ALTER TABLE guild_settings ADD COLUMN ticket_staff_role_ids TEXT')
+  }
+  if (!hasColumn('reaction_roles', 'role_ids')) {
+    db.exec('ALTER TABLE reaction_roles ADD COLUMN role_ids TEXT')
+  }
+  const legacySettings = db
+    .query(
+      'SELECT guild_id, ticket_staff_role_id FROM guild_settings WHERE ticket_staff_role_ids IS NULL AND ticket_staff_role_id IS NOT NULL',
+    )
+    .all() as { guild_id: string; ticket_staff_role_id: string }[]
+  for (const row of legacySettings) {
+    db.query(
+      'UPDATE guild_settings SET ticket_staff_role_ids = ? WHERE guild_id = ?',
+    ).run(JSON.stringify([row.ticket_staff_role_id]), row.guild_id)
+  }
+  const legacyRoles = db
+    .query(
+      'SELECT id, role_id FROM reaction_roles WHERE role_ids IS NULL AND role_id IS NOT NULL',
+    )
+    .all() as { id: number; role_id: string }[]
+  for (const row of legacyRoles) {
+    db.query('UPDATE reaction_roles SET role_ids = ? WHERE id = ?').run(
+      JSON.stringify([row.role_id]),
+      row.id,
+    )
+  }
 }
 
 /* ---------------------------------- settings --------------------------------- */
@@ -250,6 +301,7 @@ interface SettingsRow {
   log_channel_id: string | null
   ticket_category_id: string | null
   ticket_staff_role_id: string | null
+  ticket_staff_role_ids: string | null
   ticket_transcript_channel_id: string | null
   ticket_panel_title: string | null
   ticket_panel_description: string | null
@@ -275,7 +327,9 @@ function mapSettings(row: SettingsRow): GuildSettings {
     guildId: row.guild_id,
     logChannelId: row.log_channel_id,
     ticketCategoryId: row.ticket_category_id,
-    ticketStaffRoleId: row.ticket_staff_role_id,
+    ticketStaffRoleIds:
+      parseIdList(row.ticket_staff_role_ids) ??
+      (row.ticket_staff_role_id ? [row.ticket_staff_role_id] : []),
     ticketTranscriptChannelId: row.ticket_transcript_channel_id,
     ticketPanelTitle:
       row.ticket_panel_title ?? SETTING_DEFAULTS.ticketPanelTitle,
@@ -324,7 +378,7 @@ export function getSettings(db: Db, guildId: string): GuildSettings {
 const SETTING_COLUMNS: Record<keyof GuildSettingsPatch, string> = {
   logChannelId: 'log_channel_id',
   ticketCategoryId: 'ticket_category_id',
-  ticketStaffRoleId: 'ticket_staff_role_id',
+  ticketStaffRoleIds: 'ticket_staff_role_ids',
   ticketTranscriptChannelId: 'ticket_transcript_channel_id',
   ticketPanelTitle: 'ticket_panel_title',
   ticketPanelDescription: 'ticket_panel_description',
@@ -359,6 +413,7 @@ export function updateSettings(
     if (value === undefined) continue
     sets.push(`${column} = ?`)
     if (typeof value === 'boolean') values.push(value ? 1 : 0)
+    else if (Array.isArray(value)) values.push(JSON.stringify(value))
     else values.push(value)
   }
   if (sets.length > 0) {
@@ -869,6 +924,7 @@ interface ReactionRoleRow {
   emoji: string
   label: string | null
   role_id: string
+  role_ids: string | null
   created_at: string
 }
 
@@ -879,7 +935,7 @@ const mapReactionRole = (row: ReactionRoleRow): ReactionRole => ({
   messageId: row.message_id,
   emoji: row.emoji,
   label: row.label,
-  roleId: row.role_id,
+  roleIds: parseIdList(row.role_ids) ?? (row.role_id ? [row.role_id] : []),
   createdAt: row.created_at,
 })
 
@@ -889,8 +945,8 @@ export function addReactionRole(
 ): ReactionRole {
   const result = db
     .query(
-      `INSERT INTO reaction_roles (guild_id, channel_id, message_id, emoji, label, role_id, created_at)
-       VALUES (?, ?, ?, ?, ?, ?, ?)`,
+      `INSERT INTO reaction_roles (guild_id, channel_id, message_id, emoji, label, role_id, role_ids, created_at)
+       VALUES (?, ?, ?, ?, ?, ?, ?, ?)`,
     )
     .run(
       input.guildId,
@@ -898,7 +954,8 @@ export function addReactionRole(
       input.messageId,
       input.emoji,
       input.label,
-      input.roleId,
+      input.roleIds[0] ?? '',
+      JSON.stringify(input.roleIds),
       now(),
     )
   const row = db

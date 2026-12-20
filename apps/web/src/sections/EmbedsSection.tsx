@@ -26,6 +26,7 @@ import {
   TextAreaField,
   TextField,
 } from '../components/ui.tsx'
+import { ColorPicker } from '../components/ColorPicker.tsx'
 
 interface FieldDraft {
   key: number
@@ -269,16 +270,10 @@ export function EmbedsSection() {
                 hint="Hex de 6 dígitos. Pinta la barra lateral del embed."
               >
                 <div className="color-field">
-                  <input
-                    type="color"
-                    className="color-picker"
-                    aria-label="Elegir color del embed"
-                    value={
-                      /^#[0-9a-fA-F]{6}$/.test(form.color)
-                        ? form.color
-                        : '#b7f36b'
-                    }
-                    onChange={(event) => set('color', event.target.value)}
+                  <ColorPicker
+                    label="Elegir color del embed"
+                    value={form.color}
+                    onChange={(hex) => set('color', hex)}
                   />
                   <input
                     className="input mono"

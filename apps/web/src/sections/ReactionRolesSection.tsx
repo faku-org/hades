@@ -11,6 +11,8 @@ import {
 import { useQuery } from '../lib/hooks.ts'
 import type { ReactionRoleGroup } from '../lib/types.ts'
 import { DiscordPreview } from '../components/DiscordPreview.tsx'
+import { EmojiField } from '../components/EmojiPicker.tsx'
+import { RoleCombobox } from '../components/RoleCombobox.tsx'
 import {
   Button,
   Card,
@@ -25,12 +27,50 @@ import {
   TextAreaField,
   TextField,
 } from '../components/ui.tsx'
+import { ColorPicker } from '../components/ColorPicker.tsx'
 
 interface EntryDraft {
   key: number
   emoji: string
-  roleId: string
+  roleIds: string[]
   label: string
+}
+
+function emojiKeyParts(key: string): { name: string; id: string } | null {
+  const parts = key.split(':')
+  if (parts.length < 2) return null
+  const id = parts[parts.length - 1] ?? ''
+  const name = parts[parts.length - 2] ?? ''
+  if (!/^\d{5,25}$/.test(id) || !name) return null
+  return { name, id }
+}
+
+function emojiLabel(key: string): string {
+  const parts = emojiKeyParts(key)
+  return parts ? `:${parts.name}:` : key
+}
+
+function ReactionEmoji({
+  emojiKey,
+  emojis,
+}: {
+  emojiKey: string
+  emojis: { id: string; name: string; url: string | null }[]
+}) {
+  const parts = emojiKeyParts(emojiKey)
+  if (parts === null) return <span className="reaction-emoji">{emojiKey}</span>
+  const resource = emojis.find((emoji) => emoji.id === parts.id)
+  if (resource?.url)
+    return (
+      <span className="reaction-emoji">
+        <img src={resource.url} alt={resource.name} />
+      </span>
+    )
+  return (
+    <span className="reaction-emoji custom" title={emojiKey}>
+      :{parts.name}:
+    </span>
+  )
 }
 
 const DEFAULT_DESCRIPTION =
@@ -58,7 +98,7 @@ export function ReactionRolesSection() {
   const [description, setDescription] = useState(DEFAULT_DESCRIPTION)
   const [color, setColor] = useState('#b7f36b')
   const [entries, setEntries] = useState<EntryDraft[]>([
-    { key: 1, emoji: '', roleId: '', label: '' },
+    { key: 1, emoji: '', roleIds: [], label: '' },
   ])
   const [sending, setSending] = useState(false)
   const [formError, setFormError] = useState<string | null>(null)
@@ -69,7 +109,7 @@ export function ReactionRolesSection() {
     const key = nextKey.current++
     setEntries((current) => [
       ...current,
-      { key, emoji: '', roleId: '', label: '' },
+      { key, emoji: '', roleIds: [], label: '' },
     ])
   }
 
@@ -97,7 +137,7 @@ export function ReactionRolesSection() {
     setTitle('Elegí tus roles')
     setDescription(DEFAULT_DESCRIPTION)
     setColor('#b7f36b')
-    setEntries([{ key: nextKey.current++, emoji: '', roleId: '', label: '' }])
+    setEntries([{ key: nextKey.current++, emoji: '', roleIds: [], label: '' }])
     setFormError(null)
   }
 
@@ -116,8 +156,12 @@ export function ReactionRolesSection() {
     for (const [index, entry] of entries.entries()) {
       if (!entry.emoji.trim())
         return setFormError(`Falta el emoji de la fila ${index + 1}.`)
-      if (!entry.roleId)
-        return setFormError(`Elegí el rol de la fila ${index + 1}.`)
+      if (entry.roleIds.length === 0)
+        return setFormError(`Elegí al menos un rol en la fila ${index + 1}.`)
+      if (entry.roleIds.length > 15)
+        return setFormError(
+          `La fila ${index + 1} tiene más de 15 roles. Dejá hasta 15.`,
+        )
       const normalized = entry.emoji.trim()
       if (seen.has(normalized))
         return setFormError(`El emoji ${normalized} está repetido.`)
@@ -134,7 +178,7 @@ export function ReactionRolesSection() {
           color: color.trim(),
           entries: entries.map((entry) => ({
             emoji: entry.emoji.trim(),
-            roleId: entry.roleId,
+            roleIds: entry.roleIds,
             label: entry.label.trim() || null,
           })),
         },
@@ -165,7 +209,7 @@ export function ReactionRolesSection() {
   }
 
   const previewEntries = entries.filter(
-    (entry) => entry.emoji.trim() && entry.roleId,
+    (entry) => entry.emoji.trim() && entry.roleIds.length > 0,
   )
 
   return (
@@ -207,12 +251,10 @@ export function ReactionRolesSection() {
             />
             <FieldShell label="Color del embed">
               <div className="color-field">
-                <input
-                  type="color"
-                  className="color-picker"
-                  aria-label="Elegir color del embed"
-                  value={/^#[0-9a-fA-F]{6}$/.test(color) ? color : '#b7f36b'}
-                  onChange={(event) => setColor(event.target.value)}
+                <ColorPicker
+                  label="Elegir color del embed"
+                  value={color}
+                  onChange={setColor}
                 />
                 <input
                   className="input mono"
@@ -226,36 +268,27 @@ export function ReactionRolesSection() {
 
             <FieldShell
               label="Reacciones y roles"
-              hint="Pegá un emoji unicode (✅, 🎉) o un emoji personalizado del servidor con el formato <:nombre:id>. Cada emoji asigna un rol distinto."
+              hint="Elegí un emoji (unicode o del servidor) y uno o varios roles por reacción. Cada emoji asigna todos sus roles."
             >
               <div className="entry-list">
                 {entries.map((entry, index) => (
                   <div className="entry-row" key={entry.key}>
-                    <input
-                      className="input emoji-input"
-                      aria-label={`Emoji de la fila ${index + 1}`}
-                      placeholder="🎉"
+                    <EmojiField
+                      emojis={resources.emojis}
+                      ariaLabel={`Emoji de la fila ${index + 1}`}
                       value={entry.emoji}
-                      maxLength={64}
-                      onChange={(event) =>
-                        updateEntry(entry.key, { emoji: event.target.value })
+                      onChange={(emoji) => updateEntry(entry.key, { emoji })}
+                    />
+                    <RoleCombobox
+                      options={roleOptions}
+                      value={entry.roleIds}
+                      max={15}
+                      ariaLabel={`Roles de la fila ${index + 1}`}
+                      placeholder="Elegí uno o más roles"
+                      onChange={(roleIds) =>
+                        updateEntry(entry.key, { roleIds })
                       }
                     />
-                    <select
-                      className="select"
-                      aria-label={`Rol de la fila ${index + 1}`}
-                      value={entry.roleId}
-                      onChange={(event) =>
-                        updateEntry(entry.key, { roleId: event.target.value })
-                      }
-                    >
-                      <option value="">Elegí un rol</option>
-                      {roleOptions.map((option) => (
-                        <option key={option.value} value={option.value}>
-                          {option.label}
-                        </option>
-                      ))}
-                    </select>
                     <input
                       className="input"
                       aria-label={`Etiqueta de la fila ${index + 1}`}
@@ -322,9 +355,11 @@ export function ReactionRolesSection() {
                   <span className="preview-reactions">
                     {previewEntries.map((entry) => (
                       <span key={entry.key} className="reaction-chip">
-                        {entry.emoji}{' '}
+                        {emojiLabel(entry.emoji)}{' '}
                         {entry.label.trim() ||
-                          roleLabel(resources.roles, entry.roleId)}
+                          entry.roleIds
+                            .map((roleId) => roleLabel(resources.roles, roleId))
+                            .join(', ')}
                       </span>
                     ))}
                   </span>
@@ -381,14 +416,23 @@ export function ReactionRolesSection() {
                   <ul className="reaction-list">
                     {group.entries.map((entry) => (
                       <li key={entry.id}>
-                        <span className="reaction-emoji">{entry.emoji}</span>
+                        <ReactionEmoji
+                          emojiKey={entry.emoji}
+                          emojis={resources.emojis}
+                        />
                         <span>
                           {entry.label ??
-                            roleLabel(resources.roles, entry.roleId)}
+                            entry.roleIds
+                              .map((roleId) =>
+                                roleLabel(resources.roles, roleId),
+                              )
+                              .join(', ')}
                         </span>
-                        <Pill tone="accent">
-                          {roleLabel(resources.roles, entry.roleId)}
-                        </Pill>
+                        {entry.roleIds.map((roleId) => (
+                          <Pill key={roleId} tone="accent">
+                            {roleLabel(resources.roles, roleId)}
+                          </Pill>
+                        ))}
                       </li>
                     ))}
                   </ul>

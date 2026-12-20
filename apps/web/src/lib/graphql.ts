@@ -1,5 +1,5 @@
 const SETTINGS_FIELDS = `
-  guildId logChannelId ticketCategoryId ticketStaffRoleId ticketTranscriptChannelId
+  guildId logChannelId ticketCategoryId ticketStaffRoleIds ticketTranscriptChannelId
   ticketPanelTitle ticketPanelDescription ticketButtonLabel ticketModalTitle ticketSubjectLabel ticketDescriptionLabel
   ticketWelcomeTitle ticketWelcomeDescription ticketAccentColor ticketMaxOpen ticketPrefix commandPrefix ticketDmTranscript
   automodEnabled automodAlertChannelId updatedAt
@@ -11,6 +11,7 @@ export const GUILD_BOOT_QUERY = `
     guildResources(guildId: $guildId) {
       channels { id name type parentId position }
       roles { id name color position managed }
+      emojis { id name animated url }
     }
   }
 `
@@ -75,7 +76,7 @@ export const REACTION_ROLES_QUERY = `
   query ReactionRoles($guildId: ID!) {
     reactionRoleGroups(guildId: $guildId) {
       messageId channelId title description createdAt
-      entries { id emoji label roleId }
+      entries { id emoji label roleIds }
     }
   }
 `

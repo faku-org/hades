@@ -26,9 +26,17 @@ export interface RoleResource {
   managed: boolean
 }
 
+export interface EmojiResource {
+  id: string
+  name: string
+  animated: boolean
+  url: string | null
+}
+
 export interface GuildResources {
   channels: ChannelResource[]
   roles: RoleResource[]
+  emojis: EmojiResource[]
 }
 
 export interface OutgoingMessage {
@@ -368,7 +376,7 @@ export class RestDiscord implements DiscordService {
     const cached = this.resourcesCache.get(guildId)
     if (cached && Date.now() - cached.at < 20_000) return cached.value
     const value = (async () => {
-      const [channels, roles] = await Promise.all([
+      const [channels, roles, emojis] = await Promise.all([
         this.request<
           {
             id: string
@@ -387,6 +395,10 @@ export class RestDiscord implements DiscordService {
             managed?: boolean
           }[]
         >('GET', `/guilds/${guildId}/roles`),
+        this.request<{ id: string; name: string; animated?: boolean }[]>(
+          'GET',
+          `/guilds/${guildId}/emojis`,
+        ),
       ])
       return {
         channels: channels
@@ -408,6 +420,17 @@ export class RestDiscord implements DiscordService {
             managed: Boolean(role.managed),
           }))
           .sort((a, b) => b.position - a.position),
+        emojis: (emojis ?? [])
+          .map((emoji) => {
+            const animated = Boolean(emoji.animated)
+            return {
+              id: emoji.id,
+              name: emoji.name,
+              animated,
+              url: `https://cdn.discordapp.com/emojis/${emoji.id}.${animated ? 'gif' : 'png'}?size=32`,
+            }
+          })
+          .sort((a, b) => a.name.localeCompare(b.name)),
       }
     })()
     this.resourcesCache.set(guildId, { at: Date.now(), value })

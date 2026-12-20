@@ -61,7 +61,7 @@ export function seedDemo(db: Db): string {
   updateSettings(db, guildId, {
     logChannelId: 'ch-registros',
     ticketCategoryId: 'cat-tickets',
-    ticketStaffRoleId: 'role-staff',
+    ticketStaffRoleIds: ['role-staff'],
     ticketTranscriptChannelId: 'ch-transcripciones',
     ticketDmTranscript: true,
     automodEnabled: true,
@@ -358,7 +358,7 @@ export function seedDemo(db: Db): string {
       messageId: 'demo-roles-1',
       emoji,
       label,
-      roleId,
+      roleIds: [roleId],
     })
     backdate(db, 'reaction_roles', entry.id, 'created_at', isoDaysAgo(7, 5))
   }

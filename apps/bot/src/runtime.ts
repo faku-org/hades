@@ -64,9 +64,9 @@ export async function sendLogEmbed(
 export function isStaff(member: GuildMember, settings: GuildSettings): boolean {
   if (member.permissions.has(PermissionFlagsBits.Administrator)) return true
   if (member.permissions.has(PermissionFlagsBits.ManageGuild)) return true
-  return settings.ticketStaffRoleId
-    ? member.roles.cache.has(settings.ticketStaffRoleId)
-    : false
+  return settings.ticketStaffRoleIds.some((roleId) =>
+    member.roles.cache.has(roleId),
+  )
 }
 
 export function userTag(user: {

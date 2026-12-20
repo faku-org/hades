@@ -158,7 +158,7 @@ function validateColor(value: string, label = 'El color'): string {
 interface SettingsInputShape {
   logChannelId?: string | null
   ticketCategoryId?: string | null
-  ticketStaffRoleId?: string | null
+  ticketStaffRoleIds?: string[] | null
   ticketTranscriptChannelId?: string | null
   ticketPanelTitle?: string | null
   ticketPanelDescription?: string | null
@@ -186,7 +186,6 @@ function buildSettingsPatch(
     key:
       | 'logChannelId'
       | 'ticketCategoryId'
-      | 'ticketStaffRoleId'
       | 'ticketTranscriptChannelId'
       | 'automodAlertChannelId',
     label: string,
@@ -196,7 +195,17 @@ function buildSettingsPatch(
   }
   setNullableId('logChannelId', 'El canal de registros')
   setNullableId('ticketCategoryId', 'La categoría de tickets')
-  setNullableId('ticketStaffRoleId', 'El rol de staff')
+  if (raw.ticketStaffRoleIds !== undefined) {
+    const ids = [
+      ...new Set(
+        (raw.ticketStaffRoleIds ?? []).map((id) =>
+          assertId(String(id), 'El rol de staff', demo),
+        ),
+      ),
+    ]
+    if (ids.length > 25) fail('Podés elegir hasta 25 roles de staff.')
+    patch.ticketStaffRoleIds = ids
+  }
   setNullableId('ticketTranscriptChannelId', 'El canal de transcripciones')
   setNullableId('automodAlertChannelId', 'El canal de alertas de AutoMod')
 
@@ -358,8 +367,9 @@ const GuildSettingsType = builder
       guildId: t.exposeID('guildId'),
       logChannelId: t.exposeString('logChannelId', { nullable: true }),
       ticketCategoryId: t.exposeString('ticketCategoryId', { nullable: true }),
-      ticketStaffRoleId: t.exposeString('ticketStaffRoleId', {
-        nullable: true,
+      ticketStaffRoleIds: t.field({
+        type: ['ID'],
+        resolve: (parent) => parent.ticketStaffRoleIds,
       }),
       ticketTranscriptChannelId: t.exposeString('ticketTranscriptChannelId', {
         nullable: true,
@@ -421,6 +431,22 @@ const RoleType = builder
     }),
   })
 
+const EmojiType = builder
+  .objectRef<{
+    id: string
+    name: string
+    animated: boolean
+    url: string | null
+  }>('GuildEmoji')
+  .implement({
+    fields: (t) => ({
+      id: t.exposeID('id'),
+      name: t.exposeString('name'),
+      animated: t.exposeBoolean('animated'),
+      url: t.exposeString('url', { nullable: true }),
+    }),
+  })
+
 const GuildResourcesType = builder
   .objectRef<{
     channels: {
@@ -437,6 +463,12 @@ const GuildResourcesType = builder
       position: number
       managed: boolean
     }[]
+    emojis: {
+      id: string
+      name: string
+      animated: boolean
+      url: string | null
+    }[]
   }>('GuildResources')
   .implement({
     fields: (t) => ({
@@ -445,6 +477,10 @@ const GuildResourcesType = builder
         resolve: (parent) => parent.channels,
       }),
       roles: t.field({ type: [RoleType], resolve: (parent) => parent.roles }),
+      emojis: t.field({
+        type: [EmojiType],
+        resolve: (parent) => parent.emojis,
+      }),
     }),
   })
 
@@ -525,7 +561,10 @@ const ReactionRoleEntryType = builder
       id: t.field({ type: 'ID', resolve: (parent) => String(parent.id) }),
       emoji: t.exposeString('emoji'),
       label: t.exposeString('label', { nullable: true }),
-      roleId: t.exposeID('roleId'),
+      roleIds: t.field({
+        type: ['ID'],
+        resolve: (parent) => parent.roleIds,
+      }),
     }),
   })
 
@@ -683,7 +722,7 @@ const GuildSettingsInput = builder.inputType('GuildSettingsInput', {
   fields: (t) => ({
     logChannelId: t.id({ required: false }),
     ticketCategoryId: t.id({ required: false }),
-    ticketStaffRoleId: t.id({ required: false }),
+    ticketStaffRoleIds: t.idList({ required: false }),
     ticketTranscriptChannelId: t.id({ required: false }),
     ticketPanelTitle: t.string({ required: false }),
     ticketPanelDescription: t.string({ required: false }),
@@ -747,7 +786,7 @@ const SendEmbedInput = builder.inputType('SendEmbedInput', {
 const ReactionRoleEntryInput = builder.inputType('ReactionRoleEntryInput', {
   fields: (t) => ({
     emoji: t.string({ required: true }),
-    roleId: t.id({ required: true }),
+    roleIds: t.idList({ required: true }),
     label: t.string({ required: false }),
   }),
 })
@@ -1119,9 +1158,20 @@ builder.mutationType({
             if (!emoji) fail(`El emoji «${entry.emoji}» no es válido.`)
             if (seen.has(emoji)) fail(`El emoji ${emoji} está repetido.`)
             seen.add(emoji)
+            const roleIds = [
+              ...new Set(
+                (entry.roleIds ?? []).map((id) =>
+                  assertId(String(id), 'El rol', session.demo),
+                ),
+              ),
+            ]
+            if (roleIds.length === 0)
+              fail(`Elegí al menos un rol para el emoji ${emoji}.`)
+            if (roleIds.length > 15)
+              fail('Cada emoji puede tener hasta 15 roles.')
             return {
               emoji,
-              roleId: assertId(String(entry.roleId), 'El rol', session.demo),
+              roleIds,
               label: optionalText(entry.label, 'La etiqueta', 100) ?? null,
             }
           })
