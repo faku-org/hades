@@ -1,0 +1,4 @@
+@import 'tailwindcss';
+@import '@wefaber/tokens/themes/forest.css';
+@import '@wefaber/tokens/theme.css';
+@source "../node_modules/@wefaber/ui";

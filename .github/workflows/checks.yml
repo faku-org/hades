@@ -1,0 +1,16 @@
+name: Checks
+
+# House checks gate: reusable workflow in wefaber/.github (ci.yml@main).
+# It installs with Bun and runs `bun run check` (typecheck + lint + format:check + test).
+# Runs on every pull request and every pushed branch (main, dev, feature branches).
+# Never copy the steps here; improvements land in wefaber/.github for every repo.
+on:
+  pull_request:
+  push:
+
+permissions:
+  contents: read
+
+jobs:
+  check:
+    uses: wefaber/.github/.github/workflows/ci.yml@main

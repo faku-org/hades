@@ -1,0 +1,46 @@
+{
+  "name": "hades",
+  "private": true,
+  "version": "0.0.0",
+  "type": "module",
+  "scripts": {
+    "dev": "bun --bun vite",
+    "build": "tsc -b && bun --bun vite build",
+    "lint": "oxlint",
+    "preview": "bun --bun vite preview",
+    "typecheck": "bun check --no-script",
+    "format": "oxfmt",
+    "format:check": "oxfmt --check",
+    "test": "bun test --pass-with-no-tests",
+    "quality": "wefaber-quality src --max-issues 0",
+    "slop": "wefaber-slop src --max-slop 15",
+    "check": "bun run typecheck && bun run lint && bun run format:check && bun run test && bun run quality && bun run slop"
+  },
+  "dependencies": {
+    "@wefaber/tokens": "^0.2.5",
+    "@wefaber/ui": "^0.6.1",
+    "animejs": "^5.1.0",
+    "motion": "^15.0.3",
+    "react": "^19.3.1",
+    "react-dom": "^19.3.1",
+    "runeicons-react": "^0.1.1"
+  },
+  "devDependencies": {
+    "@tailwindcss/postcss": "^4.3.5",
+    "@tailwindcss/vite": "^4.3.5",
+    "@types/node": "^26.6.12",
+    "@types/react": "^19.3.3",
+    "@types/react-dom": "^19.3.0",
+    "@vitejs/plugin-react-swc": "^4.3.3",
+    "@wefaber/annotate": "^0.1.2",
+    "@wefaber/config": "^0.1.3",
+    "@wefaber/quality": "^0.2.0",
+    "@wefaber/slop": "^0.5.4",
+    "oxfmt": "^0.83.0",
+    "oxlint": "^1.97.0",
+    "postcss": "^8.5.35",
+    "tailwindcss": "^4.3.5",
+    "typescript": "^7.1.2",
+    "vite": "^8.4.3"
+  }
+}
