@@ -21,7 +21,12 @@ export function sessionFromRequest(
 ): Session | null {
   const cookies = parseCookies(request.headers.get('cookie'))
   const id = cookies[config.sessionCookie]
-  return id ? getSession(db, id) : null
+  if (!id) return null
+  const session = getSession(db, id)
+  if (!session) return null
+  // Una sesión demo no vale cuando el panel pasó a modo Discord real.
+  if (session.demo && !config.demoMode) return null
+  return session
 }
 
 function cookieHeader(
@@ -57,8 +62,9 @@ export function sessionCookie(config: AppConfig, sessionId: string): string {
   )
 }
 
-export function oauthRedirect(config: AppConfig): Response {
+export function oauthRedirect(db: Db, config: AppConfig): Response {
   const state = randomBytes(24).toString('hex')
+  createOAuthState(db, state)
   return redirect(discordAuthorizeUrl(config, state), [
     cookieHeader(
       config.stateCookie,
@@ -76,7 +82,6 @@ function discordAuthorizeUrl(config: AppConfig, state: string): string {
     redirect_uri: `${config.publicUrl}/auth/callback`,
     scope: 'identify guilds',
     state,
-    prompt: 'none',
   })
   return `https://discord.com/oauth2/authorize?${params.toString()}`
 }
@@ -169,22 +174,31 @@ export async function oauthCallback(
         redirect_uri: `${config.publicUrl}/auth/callback`,
       }),
     })
-    if (!tokenResponse.ok)
+    if (!tokenResponse.ok) {
+      const detail = await tokenResponse.text().catch(() => '')
+      console.warn(
+        `[api] Discord rechazó el canje del código (${tokenResponse.status}): ${detail.slice(0, 300)}`,
+      )
       return redirect(
         '/?auth_error=Discord%20rechaz%C3%B3%20el%20c%C3%B3digo%20de%20acceso.',
         [clearState],
       )
+    }
     const token = (await tokenResponse.json()) as { access_token: string }
     const authHeaders = { Authorization: `Bearer ${token.access_token}` }
     const [userResponse, guildsResponse] = await Promise.all([
       fetch(`${DISCORD_API}/users/@me`, { headers: authHeaders }),
       fetch(`${DISCORD_API}/users/@me/guilds`, { headers: authHeaders }),
     ])
-    if (!userResponse.ok || !guildsResponse.ok)
+    if (!userResponse.ok || !guildsResponse.ok) {
+      console.warn(
+        `[api] No se pudo leer el perfil de Discord (${userResponse.status}/${guildsResponse.status})`,
+      )
       return redirect(
         '/?auth_error=No%20se%20pudo%20leer%20tu%20perfil%20de%20Discord.',
         [clearState],
       )
+    }
     const user = (await userResponse.json()) as {
       id: string
       username: string
@@ -236,11 +250,11 @@ export function logout(db: Db, config: AppConfig, request: Request): Response {
   return redirect('/', [clearSessionCookie(config)])
 }
 
-export function oauthStart(config: AppConfig): Response {
+export function oauthStart(db: Db, config: AppConfig): Response {
   if (!config.oauthConfigured) {
     return new Response('OAuth de Discord no configurado', { status: 503 })
   }
-  return oauthRedirect(config)
+  return oauthRedirect(db, config)
 }
 
 export { inviteUrl }

@@ -114,7 +114,7 @@ const app = new Elysia()
         },
       )
     }
-    return oauthStart(config)
+    return oauthStart(db, config)
   })
   .get('/auth/demo', () => demoLogin(db, config))
   .get('/auth/callback', ({ request }) => oauthCallback(db, config, request))

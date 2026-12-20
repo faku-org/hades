@@ -106,6 +106,33 @@ export class DiscordApiError extends Error {
   }
 }
 
+/** Aplana los `errors` de Discord (p. ej. Invalid Form Body) a mensajes cortos. */
+function discordErrorDetails(errors: unknown): string[] {
+  const out: string[] = []
+  const visit = (value: unknown, path: string[]): void => {
+    if (!value || typeof value !== 'object') return
+    const record = value as Record<string, unknown>
+    if (Array.isArray(record._errors)) {
+      for (const item of record._errors) {
+        if (
+          item &&
+          typeof item === 'object' &&
+          typeof (item as { message?: unknown }).message === 'string'
+        ) {
+          const message = (item as { message: string }).message
+          out.push(path.length ? `${path.join('.')}: ${message}` : message)
+        }
+      }
+    }
+    for (const [key, child] of Object.entries(record)) {
+      if (key === '_errors') continue
+      visit(child, [...path, key])
+    }
+  }
+  visit(errors, [])
+  return out.slice(0, 4)
+}
+
 function channelType(type: number): ChannelResource['type'] {
   if (type === 0) return 'text'
   if (type === 2) return 'voice'
@@ -256,7 +283,11 @@ export class RestDiscord implements DiscordService {
           errors?: unknown
         }
         const detail = data.message ?? `Error ${response.status}`
-        throw new DiscordApiError(response.status, detail)
+        const extra = discordErrorDetails(data.errors)
+        throw new DiscordApiError(
+          response.status,
+          extra.length ? `${detail} (${extra.join(' | ')})` : detail,
+        )
       }
       if (response.status === 204) return undefined as T
       const text = await response.text()

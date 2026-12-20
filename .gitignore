@@ -31,3 +31,6 @@ data/
 *.njsproj
 *.sln
 *.sw?
+
+# Anotaciones del overlay de desarrollo
+fixes/

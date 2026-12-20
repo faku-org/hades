@@ -4,8 +4,10 @@ import {
   buildTranscriptHtml,
   claimTicket,
   closeTicket,
+  consumeOAuthState,
   countActiveTicketsForUser,
   createCustomCommand,
+  createOAuthState,
   createTicket,
   getCustomCommand,
   getSettings,
@@ -232,6 +234,17 @@ describe('base de datos', () => {
         enabled: true,
       }),
     ).toThrow()
+    db.close()
+  })
+
+  test('estado OAuth se consume una sola vez y vence', () => {
+    const db = openDb(':memory:')
+    createOAuthState(db, 'state-ok')
+    expect(consumeOAuthState(db, 'state-ok')).toBe(true)
+    expect(consumeOAuthState(db, 'state-ok')).toBe(false)
+    createOAuthState(db, 'state-vencido', -1000)
+    expect(consumeOAuthState(db, 'state-vencido')).toBe(false)
+    expect(consumeOAuthState(db, 'state-inexistente')).toBe(false)
     db.close()
   })
 })
