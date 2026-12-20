@@ -1,7 +1,7 @@
 {
   "name": "hades",
   "private": true,
-  "version": "0.1.0",
+  "version": "0.1.1",
   "type": "module",
   "description": "Hades: bot de Discord en TypeScript con panel web de administración.",
   "workspaces": [
@@ -9,7 +9,7 @@
     "apps/*"
   ],
   "scripts": {
-    "dev": "bun --cwd apps/web dev",
+    "dev": "bun tools/dev.ts",
     "dev:web": "bun --cwd apps/web dev",
     "dev:api": "bun --watch apps/api/src/index.ts",
     "dev:bot": "bun --watch apps/bot/src/index.ts",
@@ -18,7 +18,7 @@
     "start": "bun apps/api/src/index.ts",
     "start:bot": "bun apps/bot/src/index.ts",
     "lint": "oxlint",
-    "typecheck": "tsc -p packages/core/tsconfig.json --noEmit && tsc -p apps/bot/tsconfig.json --noEmit && tsc -p apps/api/tsconfig.json --noEmit && tsc -p apps/web/tsconfig.json --noEmit",
+    "typecheck": "tsc -p packages/core/tsconfig.json --noEmit && tsc -p apps/bot/tsconfig.json --noEmit && tsc -p apps/api/tsconfig.json --noEmit && tsc -p apps/web/tsconfig.json --noEmit && tsc -p tools/tsconfig.json --noEmit",
     "format": "oxfmt",
     "format:check": "oxfmt --check",
     "test": "bun test --pass-with-no-tests",

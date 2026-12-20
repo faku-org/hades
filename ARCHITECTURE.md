@@ -34,6 +34,7 @@ apps/bot/src/          index.ts, runtime.ts, commands.ts, tickets.ts, customComm
 apps/api/src/          index.ts, config.ts, auth.ts, discord.ts, schema.ts, seed.ts, fixtures.ts
 apps/web/src/          App.tsx, Landing.tsx, Panel.tsx, PanelContext.tsx, sections/, components/, lib/, styles.css
 apps/web/public/       favicon.svg
+tools/dev.ts           runner de `bun run dev` (API + web + bot con prefijos y limpieza del árbol)
 docs/                  índice de documentación y ADRs
 fixes/                 anotaciones del overlay de desarrollo
 ```

@@ -20,14 +20,19 @@ bun install
 cp .env.example .env
 ```
 
-Sin credenciales de Discord, el modo demo arranca solo (fuera de producción):
+Con `.env` completo, un solo comando levanta API, panel y bot (con recarga en caliente de API y bot):
 
 ```bash
-bun run dev:api   # API en http://localhost:3000
-bun run dev:web   # panel en http://localhost:5173
+bun run dev
 ```
 
-Abrí `http://localhost:5173` y entrá con «Probar en modo demo». El servidor `demo-guild` trae tickets, transcripciones, sanciones, comandos y reglas de ejemplo; las acciones contra Discord se simulan.
+- API: `http://localhost:3000` (o `PORT`).
+- Panel: `http://localhost:5173` (proxy a la API para `/api`, `/auth`, `/graphql` y `/transcripts`).
+- Bot: se conecta si `DISCORD_BOT_TOKEN` está definido; si falta, `bun run dev` arranca solo API y panel y lo avisa.
+
+También podés correr cada parte por separado con `bun run dev:api`, `bun run dev:web` y `bun run dev:bot`.
+
+Sin credenciales de Discord (o con `DEMO_MODE=true`), el modo demo arranca solo y los datos son de ejemplo: el servidor `demo-guild` trae tickets, transcripciones, sanciones, comandos y reglas, y las acciones contra Discord se simulan. Para usar Discord real, completá las credenciales y dejá `DEMO_MODE=false`.
 
 Para probar el build servido por la propia API (un solo proceso):
 
@@ -42,12 +47,7 @@ DEMO_MODE=true PORT=3111 PUBLIC_URL=http://localhost:3111 bun run start
 2. En **Bot → Privileged Gateway Intents**, activá **Server Members Intent** y **Message Content Intent** (el bot los necesita para roles, tickets y comandos por prefijo).
 3. En **OAuth2**, agregá el redirect `${PUBLIC_URL}/auth/callback` y copiá Client ID y Client Secret.
 4. Invitá el bot con los permisos que uses (ver más abajo) y definí `DISCORD_BOT_TOKEN`.
-5. Completá `.env` (ver `.env.example`) y levantá API y bot:
-
-```bash
-bun run dev:api
-bun run dev:bot
-```
+5. Completá `.env` (ver `.env.example`), dejá `DEMO_MODE=false` y levantá todo con `bun run dev` (API + panel + bot).
 
 En producción: `bun run build`, `NODE_ENV=production`, `PUBLIC_URL=https://tu-dominio` y `DEMO_MODE=false`. La API sirve `apps/web/dist` y expone `/graphql`, `/auth/*`, `/api/me` y `/transcripts/:id`.
 
