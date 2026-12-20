@@ -285,10 +285,10 @@ export function AutoModSection() {
             placeholder="Usar el canal de registros"
             options={channelOptions}
             value={draft.automodAlertChannelId ?? ''}
-            onChange={(event) =>
+            onChange={(value) =>
               setDraft((current) => ({
                 ...current,
-                automodAlertChannelId: event.target.value || null,
+                automodAlertChannelId: value || null,
               }))
             }
           />
@@ -313,9 +313,7 @@ export function AutoModSection() {
               label="Disparador"
               options={TRIGGER_OPTIONS}
               value={String(form.triggerType)}
-              onChange={(event) =>
-                set('triggerType', Number(event.target.value))
-              }
+              onChange={(value) => set('triggerType', Number(value))}
             />
 
             {form.triggerType === 1 ? (
@@ -394,7 +392,7 @@ export function AutoModSection() {
                 options={channelOptions}
                 hint="Discord publica ahí el mensaje bloqueado y el usuario."
                 value={form.alertChannelId}
-                onChange={(event) => set('alertChannelId', event.target.value)}
+                onChange={(value) => set('alertChannelId', value)}
               />
               <SelectField
                 label="Aislar al usuario"
@@ -404,9 +402,7 @@ export function AutoModSection() {
                 }))}
                 hint="Tiempo de aislamiento (timeout) además de las otras acciones."
                 value={String(form.timeoutSeconds)}
-                onChange={(event) =>
-                  set('timeoutSeconds', Number(event.target.value))
-                }
+                onChange={(value) => set('timeoutSeconds', Number(value))}
               />
             </div>
 

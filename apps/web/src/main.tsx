@@ -3,6 +3,7 @@ import '@fontsource-variable/geist-mono'
 import { StrictMode } from 'react'
 import { createRoot } from 'react-dom/client'
 import { App } from './App.tsx'
+import './kit.css'
 import './styles.css'
 
 const stored = localStorage.getItem('hades:theme')

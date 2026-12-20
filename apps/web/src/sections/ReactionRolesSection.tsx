@@ -234,7 +234,7 @@ export function ReactionRolesSection() {
                 label: `#${channel.name}`,
               }))}
               value={channelId}
-              onChange={(event) => setChannelId(event.target.value)}
+              onChange={(value) => setChannelId(value)}
             />
             <TextField
               label="Título"

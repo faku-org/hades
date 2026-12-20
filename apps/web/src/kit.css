@@ -1,0 +1,19 @@
+@layer theme, base, components, utilities;
+@import 'tailwindcss/theme.css' layer(theme);
+@import 'tailwindcss/utilities.css' layer(utilities);
+@import '@wefaber/tokens/themes/forest.css' layer(theme);
+@import '@wefaber/tokens/theme.css';
+@source '../node_modules/@wefaber/ui/src';
+
+/* Sin preflight de Tailwind: los botones del kit necesitan los resets mínimos que el panel
+   aplica a sus propios controles. Va en base para que las utilidades del kit ganen. */
+@layer base {
+  button[data-kit] {
+    padding: 0;
+    border: 0;
+    background: transparent;
+    font: inherit;
+    color: inherit;
+    appearance: none;
+  }
+}

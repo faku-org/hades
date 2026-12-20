@@ -1,11 +1,13 @@
 # hades — Documentación
 
-| Documento                             | Qué cubre                                                         |
-| ------------------------------------- | ----------------------------------------------------------------- |
-| [README.md](../README.md)             | Qué es Hades, cómo correrlo, configurar Discord y features        |
-| [ARCHITECTURE.md](../ARCHITECTURE.md) | Forma del sistema, datos, calidad, deploy y desviaciones          |
-| [DESIGN.md](../DESIGN.md)             | Tema, componentes, pantallas, movimiento y decisiones visuales    |
-| `adr/`                                | Decisiones que se desvían de los estándares (crear si hace falta) |
+| Documento                                                    | Qué cubre                                                         |
+| ------------------------------------------------------------ | ----------------------------------------------------------------- |
+| [README.md](../README.md)                                    | Qué es Hades, cómo correrlo, configurar Discord y features        |
+| [ARCHITECTURE.md](../ARCHITECTURE.md)                        | Forma del sistema, datos, calidad, deploy y desviaciones          |
+| [DESIGN.md](../DESIGN.md)                                    | Tema, componentes, pantallas, movimiento y decisiones visuales    |
+| [fixes-2026-12-20-v0.1.4](fixes-2026-12-20-v0.1.4/README.md) | Sidebar, desplegables propios, auditoría y onboarding del kit     |
+| [fixes-2026-12-20-v0.1.3](fixes-2026-12-20-v0.1.3/README.md) | Selectores propios, sidebar flotante y fixes de layout            |
+| `adr/`                                                       | Decisiones que se desvían de los estándares (crear si hace falta) |
 
 ## Estado
 

@@ -133,9 +133,7 @@ export function TicketSettingsSection() {
                 placeholder="Sin asignar"
                 options={categoryOptions}
                 value={draft.ticketCategoryId ?? ''}
-                onChange={(event) =>
-                  set('ticketCategoryId', event.target.value || null)
-                }
+                onChange={(value) => set('ticketCategoryId', value || null)}
               />
               <FieldShell
                 label="Roles de staff"
@@ -157,8 +155,8 @@ export function TicketSettingsSection() {
                 placeholder="Sin asignar"
                 options={textOptions}
                 value={draft.ticketTranscriptChannelId ?? ''}
-                onChange={(event) =>
-                  set('ticketTranscriptChannelId', event.target.value || null)
+                onChange={(value) =>
+                  set('ticketTranscriptChannelId', value || null)
                 }
               />
               <SelectField
@@ -167,9 +165,7 @@ export function TicketSettingsSection() {
                 placeholder="Sin asignar"
                 options={textOptions}
                 value={draft.logChannelId ?? ''}
-                onChange={(event) =>
-                  set('logChannelId', event.target.value || null)
-                }
+                onChange={(value) => set('logChannelId', value || null)}
               />
             </div>
           </Card>

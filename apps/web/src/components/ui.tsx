@@ -1,20 +1,15 @@
 import type {
   ButtonHTMLAttributes,
   ReactNode,
-  SelectHTMLAttributes,
   TextareaHTMLAttributes,
   InputHTMLAttributes,
 } from 'react'
 import { useId, useState } from 'react'
-import {
-  Check,
-  CircleX,
-  Info,
-  ShieldCheck,
-  Trash,
-  TriangleAlert,
-} from 'runeicons-react'
+import { Check, CircleX, Info, ShieldCheck, Trash } from 'runeicons-react'
 import type { SaveStatus } from '../lib/hooks.ts'
+import { FieldShell } from './FieldShell.tsx'
+
+export { FieldShell } from './FieldShell.tsx'
 
 /* ---------------------------------- Button ---------------------------------- */
 
@@ -89,40 +84,6 @@ export function CardHeader({
 
 /* ---------------------------------- Fields ---------------------------------- */
 
-interface FieldShellProps {
-  label: string
-  htmlFor?: string
-  hint?: ReactNode
-  error?: string | null
-  children: ReactNode
-  className?: string
-}
-
-export function FieldShell({
-  label,
-  htmlFor,
-  hint,
-  error,
-  children,
-  className = '',
-}: FieldShellProps) {
-  return (
-    <div className={`field ${className}`}>
-      <label className="field-label" htmlFor={htmlFor}>
-        {label}
-      </label>
-      {children}
-      {error ? (
-        <p className="field-error" role="alert">
-          <TriangleAlert size={13} aria-hidden="true" /> {error}
-        </p>
-      ) : hint ? (
-        <p className="field-hint">{hint}</p>
-      ) : null}
-    </div>
-  )
-}
-
 export function TextField({
   label,
   hint,
@@ -185,54 +146,8 @@ export function TextAreaField({
   )
 }
 
-export interface SelectOption {
-  value: string
-  label: string
-}
-
-export function SelectField({
-  label,
-  hint,
-  error,
-  options,
-  placeholder,
-  className,
-  ...selectProps
-}: SelectHTMLAttributes<HTMLSelectElement> & {
-  label: string
-  hint?: ReactNode
-  error?: string | null
-  options: SelectOption[]
-  placeholder?: string
-  className?: string
-}) {
-  const id = useId()
-  return (
-    <FieldShell
-      label={label}
-      htmlFor={id}
-      hint={hint}
-      error={error}
-      className={className}
-    >
-      <select
-        id={id}
-        className="select"
-        aria-invalid={Boolean(error)}
-        {...selectProps}
-      >
-        {placeholder !== undefined ? (
-          <option value="">{placeholder}</option>
-        ) : null}
-        {options.map((option) => (
-          <option key={option.value} value={option.value}>
-            {option.label}
-          </option>
-        ))}
-      </select>
-    </FieldShell>
-  )
-}
+export { SelectField } from './SelectField.tsx'
+export type { SelectOption } from './SelectField.tsx'
 
 export function Toggle({
   checked,

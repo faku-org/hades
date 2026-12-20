@@ -57,6 +57,13 @@ Ver canales, gestionar canales, gestionar roles (solo si usás roles por reacci�
 
 ## Qué incluye
 
+### Panel web
+
+- Sidebar flotante con riel de iconos: al hover se expande con un resorte tras un retraso corto y los iconos no se mueven; el foco por teclado lo abre al instante. En móvil se abre como drawer.
+- Todos los selectores son propios (servidor, roles, emojis, color y desplegables de canales/opciones), con teclado y click afuera.
+- Guía de inicio de 5 pasos con el `Onboarding` de `@wefaber/ui` (`WeFaber/kit`), visible la primera vez y reabrible desde el icono de ayuda del sidebar.
+- Autosave en todos los formularios, tema oscuro/claro y vista previa de Discord compartida.
+
 ### Tickets
 
 - Panel publicado desde el panel web con un botón; al tocarlo se abre un modal con asunto y detalle.

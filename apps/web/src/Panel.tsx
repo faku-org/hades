@@ -1,8 +1,18 @@
-import { useCallback, useEffect, useRef, useState, type ReactNode } from 'react'
+import {
+  useCallback,
+  useEffect,
+  useRef,
+  useState,
+  type FocusEvent as ReactFocusEvent,
+  type PointerEvent as ReactPointerEvent,
+  type ReactNode,
+} from 'react'
+import { useReducedMotion, useSpring } from 'motion/react'
 import {
   Activity,
   ArrowRight,
   ChevronRight,
+  CircleQuestionMark,
   Clipboard,
   FileText,
   House,
@@ -46,6 +56,12 @@ import { TicketSettingsSection } from './sections/TicketSettingsSection.tsx'
 import { TranscriptsSection } from './sections/TranscriptsSection.tsx'
 import { Button, Card, ErrorBlock } from './components/ui.tsx'
 import { GuildSwitcher } from './components/GuildSwitcher.tsx'
+import { PanelOnboarding } from './components/PanelOnboarding.tsx'
+
+const RAIL_COLLAPSED = 72
+const RAIL_EXPANDED = 252
+const RAIL_OPEN_DELAY = 220
+const RAIL_CLOSE_DELAY = 240
 
 type SectionId =
   | 'resumen'
@@ -278,11 +294,117 @@ export function Panel({ me }: { me: MeResponse }) {
   })
   const [section, setSection] = useState<SectionId>('resumen')
   const [drawerOpen, setDrawerOpen] = useState(false)
+  const guideKey = `hades:onboarding:v1:${me.user.id}`
+  const [railOpen, setRailOpen] = useState(false)
+  const [guideOpen, setGuideOpen] = useState(
+    () => localStorage.getItem(guideKey) !== 'done',
+  )
   const [theme, setTheme] = useState<'dark' | 'light'>(() =>
     document.documentElement.dataset.theme === 'light' ? 'light' : 'dark',
   )
   const [toasts, setToasts] = useState<Toast[]>([])
   const toastId = useRef(0)
+  const sidebarRef = useRef<HTMLElement>(null)
+  const railOpenTimer = useRef<number | null>(null)
+  const railCloseTimer = useRef<number | null>(null)
+  const railHover = useRef(false)
+  const reduceMotion = useReducedMotion()
+  const railWidth = useSpring(RAIL_COLLAPSED, {
+    stiffness: 420,
+    damping: 34,
+    mass: 0.85,
+  })
+
+  useEffect(() => {
+    const el = sidebarRef.current
+    if (!el) return
+    const apply = (width: number) => {
+      el.style.setProperty('--rail-width', `${width.toFixed(2)}px`)
+    }
+    apply(railWidth.get())
+    return railWidth.on('change', apply)
+  }, [railWidth])
+
+  useEffect(() => {
+    const target = railOpen ? RAIL_EXPANDED : RAIL_COLLAPSED
+    if (reduceMotion) {
+      sidebarRef.current?.style.setProperty('--rail-width', `${target}px`)
+      return
+    }
+    railWidth.set(target)
+  }, [railOpen, reduceMotion, railWidth])
+
+  useEffect(
+    () => () => {
+      if (railOpenTimer.current != null) {
+        window.clearTimeout(railOpenTimer.current)
+      }
+      if (railCloseTimer.current != null) {
+        window.clearTimeout(railCloseTimer.current)
+      }
+    },
+    [],
+  )
+
+  const clearRailOpenTimer = () => {
+    if (railOpenTimer.current != null) {
+      window.clearTimeout(railOpenTimer.current)
+      railOpenTimer.current = null
+    }
+  }
+
+  const clearRailCloseTimer = () => {
+    if (railCloseTimer.current != null) {
+      window.clearTimeout(railCloseTimer.current)
+      railCloseTimer.current = null
+    }
+  }
+
+  const scheduleRailClose = () => {
+    clearRailCloseTimer()
+    railCloseTimer.current = window.setTimeout(() => {
+      railCloseTimer.current = null
+      setRailOpen(false)
+    }, RAIL_CLOSE_DELAY)
+  }
+
+  const onSidebarPointerEnter = (event: ReactPointerEvent<HTMLElement>) => {
+    if (event.pointerType !== 'mouse') return
+    railHover.current = true
+    clearRailCloseTimer()
+    clearRailOpenTimer()
+    if (railOpen) return
+    railOpenTimer.current = window.setTimeout(() => {
+      railOpenTimer.current = null
+      setRailOpen(true)
+    }, RAIL_OPEN_DELAY)
+  }
+
+  const onSidebarPointerLeave = (event: ReactPointerEvent<HTMLElement>) => {
+    if (event.pointerType !== 'mouse') return
+    railHover.current = false
+    clearRailOpenTimer()
+    if (sidebarRef.current?.contains(document.activeElement)) return
+    scheduleRailClose()
+  }
+
+  const onSidebarFocus = () => {
+    clearRailOpenTimer()
+    clearRailCloseTimer()
+    setRailOpen(true)
+  }
+
+  const onSidebarBlur = (event: ReactFocusEvent<HTMLElement>) => {
+    const next = event.relatedTarget as Node | null
+    if (next && event.currentTarget.contains(next)) return
+    if (railHover.current) return
+    scheduleRailClose()
+  }
+
+  const finishGuide = () => {
+    localStorage.setItem(guideKey, 'done')
+    setGuideOpen(false)
+  }
 
   const notify = useCallback<Notify>((message, tone = 'info') => {
     const id = ++toastId.current
@@ -363,8 +485,13 @@ export function Panel({ me }: { me: MeResponse }) {
   return (
     <div className="app-shell">
       <aside
-        className={`sidebar ${drawerOpen ? 'open' : ''}`}
+        ref={sidebarRef}
+        className={`sidebar ${railOpen ? 'rail-open' : ''} ${drawerOpen ? 'open' : ''}`}
         aria-label="Navegación principal"
+        onPointerEnter={onSidebarPointerEnter}
+        onPointerLeave={onSidebarPointerLeave}
+        onFocusCapture={onSidebarFocus}
+        onBlurCapture={onSidebarBlur}
       >
         <div className="sidebar-brand">
           <span className="brand-mark" aria-hidden="true">
@@ -420,6 +547,15 @@ export function Panel({ me }: { me: MeResponse }) {
             </div>
           </div>
           <div className="sidebar-tools">
+            <button
+              type="button"
+              className="icon-btn"
+              onClick={() => setGuideOpen(true)}
+              aria-label="Abrir guía de inicio"
+              title="Guía de inicio"
+            >
+              <CircleQuestionMark size={17} aria-hidden="true" />
+            </button>
             <button
               type="button"
               className="icon-btn"
@@ -506,6 +642,12 @@ export function Panel({ me }: { me: MeResponse }) {
           demo={me.user.demo}
         />
       </div>
+
+      <PanelOnboarding
+        open={guideOpen}
+        onClose={finishGuide}
+        onFinish={finishGuide}
+      />
 
       <div className="toast-stack" aria-live="polite" aria-atomic="false">
         {toasts.map((toast) => (

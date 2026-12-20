@@ -12,6 +12,9 @@
   "dependencies": {
     "@fontsource-variable/geist": "^5.3.1",
     "@fontsource-variable/geist-mono": "^5.3.1",
+    "@wefaber/tokens": "^0.2.5",
+    "@wefaber/ui": "^0.6.1",
+    "motion": "^14.1.0",
     "react": "^19.3.1",
     "react-dom": "^19.3.1",
     "runeicons-react": "^0.1.1"

@@ -63,6 +63,6 @@ No hay remoto ni runner configurado todavía. Cuando se cree el repo remoto en `
 
 ## Desviaciones de los estándares de la casa
 
-- **UI sin `@wefaber/tokens` ni `@wefaber/ui`**: el panel usa tokens CSS propios (`--bg`, `--surface`, `--text`, `--accent`, etc.) y primitivas en `apps/web/src/components/ui.tsx`, con Geist self-hosteado vía Fontsource. Motivo: el scaffold se migró desde una base propia y el diseño quedó aprobado visualmente; migrar a los paquetes de la casa queda como tarea aparte.
+- **UI mixta con el kit de la casa**: el panel usa tokens CSS propios en `apps/web/src/styles.css` y primitivas propias en `apps/web/src/components/`, con Geist self-hosteado vía Fontsource. `@wefaber/ui` se usa para `Onboarding` (guía de inicio); `apps/web/src/kit.css` carga las utilidades de Tailwind sin preflight y los tokens `forest` en `@layer(theme)` para que los tokens propios del panel ganen en tema oscuro y claro.
 - **TypeScript `^7.1.2`** en la raíz (el scaffold de la casa pinea `~6.0.3` por la API clásica del compiler). `wefaber-quality` corre hoy sin problemas con TS 7; si una actualización lo rompe, volver a `~6.0.3`.
 - **Sin runner de deploy todavía**: el repo es local y no tiene remote.

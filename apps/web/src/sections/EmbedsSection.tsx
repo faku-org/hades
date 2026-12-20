@@ -242,7 +242,7 @@ export function EmbedsSection() {
                   label: `#${channel.name}`,
                 }))}
                 value={form.channelId}
-                onChange={(event) => set('channelId', event.target.value)}
+                onChange={(value) => set('channelId', value)}
               />
               <TextAreaField
                 label="Texto del mensaje (opcional)"
