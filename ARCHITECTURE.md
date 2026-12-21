@@ -32,7 +32,7 @@ Bot y API comparten el mismo archivo SQLite (`DATABASE_PATH`). El bot es el úni
 ```text
 packages/core/src/     db.ts, embeds.ts, transcript.ts, types.ts, utils.ts, index.ts
 packages/core/tests/   tests unitarios (bun test)
-apps/bot/src/          index.ts, runtime.ts, commands.ts, tickets.ts, customCommands.ts, reactionRoles.ts, automod.ts
+apps/bot/src/          index.ts, runtime.ts, commands.ts, tickets.ts, customCommands.ts, reactionRoles.ts, delegatedRoles.ts, automod.ts
 apps/api/src/          index.ts, config.ts, auth.ts, discord.ts, schema.ts, seed.ts, fixtures.ts
 apps/web/src/          App.tsx, Landing.tsx, Panel.tsx, PanelContext.tsx, sections/, components/, lib/, styles.css
 apps/web/public/       favicon.svg
@@ -43,7 +43,7 @@ fixes/                 anotaciones del overlay de desarrollo
 
 ## Datos y privacidad
 
-SQLite local (`./data/hades.db` por defecto) con: `guild_settings`, `tickets`, `ticket_messages`, `transcripts`, `warnings`, `mod_cases`, `custom_commands`, `embed_messages`, `ticket_panels`, `reaction_role_groups`, `reaction_role_entries`, `automod_rules`, `sessions`, `bot_status`, `activity`.
+SQLite local (`./data/hades.db` por defecto) con: `guild_settings`, `tickets`, `ticket_messages`, `transcripts`, `warnings`, `mod_cases`, `custom_commands`, `delegated_roles`, `embed_messages`, `ticket_panels`, `reaction_role_groups`, `reaction_role_entries`, `automod_rules`, `sessions`, `bot_status`, `activity`.
 
 - Migraciones simples al abrir la base (`openDb`): agrega `guild_settings.ticket_staff_role_ids` (lista JSON de roles de staff, con backfill desde `ticket_staff_role_id`) y `reaction_roles.role_ids` (lista JSON de roles por emoji, con backfill desde `role_id`).
 - Las transcripciones contienen mensajes de tickets y quedan en SQLite; se sirven solo con sesión que administra el servidor.

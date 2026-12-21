@@ -4,10 +4,12 @@ import {
   addActivity,
   addReactionRole,
   createCustomCommand,
+  createDelegatedRole,
   createEmbedMessage,
   createReactionRoleGroup,
   createTicketPanel,
   deleteCustomCommand as dbDeleteCustomCommand,
+  deleteDelegatedRole as dbDeleteDelegatedRole,
   deleteEmbedMessage as dbDeleteEmbedMessage,
   deleteReactionRoleGroup as dbDeleteReactionRoleGroup,
   deleteTicketPanel as dbDeleteTicketPanel,
@@ -23,6 +25,7 @@ import {
   hexToInt,
   listActivity,
   listCustomCommands,
+  listDelegatedRoles,
   listEmbedMessages,
   listModCases,
   listReactionRoleGroups,
@@ -584,6 +587,17 @@ const ReactionRoleGroupType = builder
     }),
   })
 
+const DelegatedRoleType = builder
+  .objectRef<ReturnType<typeof listDelegatedRoles>[number]>('DelegatedRole')
+  .implement({
+    fields: (t) => ({
+      id: t.field({ type: 'ID', resolve: (parent) => String(parent.id) }),
+      granterRoleId: t.exposeID('granterRoleId'),
+      grantedRoleId: t.exposeID('grantedRoleId'),
+      createdAt: t.exposeString('createdAt'),
+    }),
+  })
+
 const CustomCommandType = builder
   .objectRef<ReturnType<typeof listCustomCommands>[number]>('CustomCommand')
   .implement({
@@ -804,6 +818,13 @@ const CreateReactionRoleGroupInput = builder.inputType(
   },
 )
 
+const CreateDelegatedRoleInput = builder.inputType('CreateDelegatedRoleInput', {
+  fields: (t) => ({
+    granterRoleId: t.id({ required: true }),
+    grantedRoleId: t.id({ required: true }),
+  }),
+})
+
 const CustomCommandInput = builder.inputType('CustomCommandInput', {
   fields: (t) => ({
     name: t.string({ required: true }),
@@ -925,6 +946,14 @@ builder.queryType({
       resolve: (_root, args, ctx) => {
         const { guildId } = requireGuild(ctx, String(args.guildId))
         return listReactionRoleGroups(ctx.db, guildId)
+      },
+    }),
+    delegatedRoles: t.field({
+      type: [DelegatedRoleType],
+      args: { guildId: t.arg.id({ required: true }) },
+      resolve: (_root, args, ctx) => {
+        const { guildId } = requireGuild(ctx, String(args.guildId))
+        return listDelegatedRoles(ctx.db, guildId)
       },
     }),
     customCommands: t.field({
@@ -1244,6 +1273,107 @@ builder.mutationType({
             actorId: session.userId,
             actorTag: session.username,
             summary: `Roles por reacción «${group.title ?? 'Sin título'}» eliminados (${entries.length} roles)`,
+          })
+          return true
+        }),
+    }),
+
+    createDelegatedRole: t.field({
+      type: DelegatedRoleType,
+      args: {
+        guildId: t.arg.id({ required: true }),
+        input: t.arg({ type: CreateDelegatedRoleInput, required: true }),
+      },
+      resolve: (_root, args, ctx) =>
+        guard(async () => {
+          const { session, guildId } = requireGuild(ctx, String(args.guildId))
+          const granterRoleId = assertId(
+            String(args.input.granterRoleId),
+            'El rol de rango',
+            session.demo,
+          )
+          const grantedRoleId = assertId(
+            String(args.input.grantedRoleId),
+            'El rol que otorga',
+            session.demo,
+          )
+          if (granterRoleId === grantedRoleId)
+            fail('Elegí dos roles distintos.')
+          const existing = listDelegatedRoles(ctx.db, guildId)
+          if (
+            existing.some(
+              (rule) =>
+                rule.granterRoleId === granterRoleId &&
+                rule.grantedRoleId === grantedRoleId,
+            )
+          )
+            fail('Esa regla de roles ya existe.')
+          const resources = await ctx.discord
+            .getResources(guildId)
+            .catch(() => null)
+          if (resources) {
+            const granter = resources.roles.find(
+              (role) => role.id === granterRoleId,
+            )
+            const granted = resources.roles.find(
+              (role) => role.id === grantedRoleId,
+            )
+            if (!granter) fail('El rol de rango no existe en este servidor.')
+            if (!granted) fail('El rol que otorga no existe en este servidor.')
+            if (granter.managed || granted.managed)
+              fail('No se pueden usar roles gestionados por integraciones.')
+          }
+          const rule = createDelegatedRole(ctx.db, {
+            guildId,
+            granterRoleId,
+            grantedRoleId,
+          })
+          const granterName =
+            resources?.roles.find((role) => role.id === granterRoleId)?.name ??
+            granterRoleId
+          const grantedName =
+            resources?.roles.find((role) => role.id === grantedRoleId)?.name ??
+            grantedRoleId
+          addActivity(ctx.db, {
+            guildId,
+            type: 'delegated_role_created',
+            actorId: session.userId,
+            actorTag: session.username,
+            summary: `@${granterName} ahora puede dar @${grantedName} con /amigo`,
+          })
+          return rule
+        }),
+    }),
+
+    deleteDelegatedRole: t.field({
+      type: 'Boolean',
+      args: {
+        guildId: t.arg.id({ required: true }),
+        id: t.arg.id({ required: true }),
+      },
+      resolve: (_root, args, ctx) =>
+        guard(async () => {
+          const { session, guildId } = requireGuild(ctx, String(args.guildId))
+          const rule = listDelegatedRoles(ctx.db, guildId).find(
+            (item) => item.id === Number(args.id),
+          )
+          if (!rule) fail('La regla de roles ya no existe.')
+          dbDeleteDelegatedRole(ctx.db, guildId, rule.id)
+          const resources = await ctx.discord
+            .getResources(guildId)
+            .catch(() => null)
+          const granterName =
+            resources?.roles.find((role) => role.id === rule.granterRoleId)
+              ?.name ?? rule.granterRoleId
+          const grantedName =
+            resources?.roles.find((role) => role.id === rule.grantedRoleId)
+              ?.name ?? rule.grantedRoleId
+          addActivity(ctx.db, {
+            guildId,
+            type: 'delegated_role_deleted',
+            actorId: session.userId,
+            actorTag: session.username,
+            summary: `@${granterName} ya no puede dar @${grantedName} con /amigo`,
           })
           return true
         }),

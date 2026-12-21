@@ -24,6 +24,7 @@ import {
   ShieldCheck,
   SlidersVertical,
   Sun,
+  UserPlus,
   Users,
   X,
   Zap,
@@ -47,6 +48,7 @@ import {
 import { AutoModSection } from './sections/AutoModSection.tsx'
 import { CustomCommandsSection } from './sections/CustomCommandsSection.tsx'
 import { DashboardSection } from './sections/DashboardSection.tsx'
+import { DelegatedRolesSection } from './sections/DelegatedRolesSection.tsx'
 import { EmbedsSection } from './sections/EmbedsSection.tsx'
 import { ModerationSection } from './sections/ModerationSection.tsx'
 import { ReactionRolesSection } from './sections/ReactionRolesSection.tsx'
@@ -72,6 +74,7 @@ type SectionId =
   | 'sanciones'
   | 'automod'
   | 'roles'
+  | 'delegados'
   | 'embeds'
   | 'comandos'
 
@@ -141,6 +144,11 @@ const NAV: { label: string; items: NavItem[] }[] = [
         icon: <Users size={17} aria-hidden="true" />,
       },
       {
+        id: 'delegados',
+        label: 'Roles delegados',
+        icon: <UserPlus size={17} aria-hidden="true" />,
+      },
+      {
         id: 'embeds',
         label: 'Embeds',
         icon: <Send size={17} aria-hidden="true" />,
@@ -188,6 +196,8 @@ function sectionComponent(section: SectionId): ReactNode {
       return <AutoModSection />
     case 'roles':
       return <ReactionRolesSection />
+    case 'delegados':
+      return <DelegatedRolesSection />
     case 'embeds':
       return <EmbedsSection />
     case 'comandos':

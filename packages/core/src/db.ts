@@ -6,6 +6,7 @@ import type {
   Activity,
   BotStatus,
   CustomCommand,
+  DelegatedRole,
   EmbedMessage,
   GuildSettings,
   GuildSettingsPatch,
@@ -161,6 +162,15 @@ CREATE TABLE IF NOT EXISTS reaction_roles (
   role_ids TEXT,
   created_at TEXT NOT NULL,
   UNIQUE (guild_id, message_id, emoji)
+);
+
+CREATE TABLE IF NOT EXISTS delegated_roles (
+  id INTEGER PRIMARY KEY AUTOINCREMENT,
+  guild_id TEXT NOT NULL,
+  granter_role_id TEXT NOT NULL,
+  granted_role_id TEXT NOT NULL,
+  created_at TEXT NOT NULL,
+  UNIQUE (guild_id, granter_role_id, granted_role_id)
 );
 
 CREATE TABLE IF NOT EXISTS custom_commands (
@@ -1054,6 +1064,82 @@ export function deleteReactionRoleGroup(
     'DELETE FROM reaction_role_groups WHERE guild_id = ? AND message_id = ?',
   ).run(guildId, messageId)
   return rows
+}
+
+/* ------------------------------ delegated roles ------------------------------- */
+
+interface DelegatedRoleRow {
+  id: number
+  guild_id: string
+  granter_role_id: string
+  granted_role_id: string
+  created_at: string
+}
+
+function mapDelegatedRole(row: DelegatedRoleRow): DelegatedRole {
+  return {
+    id: row.id,
+    guildId: row.guild_id,
+    granterRoleId: row.granter_role_id,
+    grantedRoleId: row.granted_role_id,
+    createdAt: row.created_at,
+  }
+}
+
+export function listDelegatedRoles(db: Db, guildId: string): DelegatedRole[] {
+  const rows = db
+    .query(
+      'SELECT * FROM delegated_roles WHERE guild_id = ? ORDER BY created_at ASC, id ASC',
+    )
+    .all(guildId) as DelegatedRoleRow[]
+  return rows.map(mapDelegatedRole)
+}
+
+export function createDelegatedRole(
+  db: Db,
+  input: {
+    guildId: string
+    granterRoleId: string
+    grantedRoleId: string
+  },
+): DelegatedRole {
+  const result = db
+    .query(
+      `INSERT INTO delegated_roles (guild_id, granter_role_id, granted_role_id, created_at)
+       VALUES (?, ?, ?, ?)`,
+    )
+    .run(input.guildId, input.granterRoleId, input.grantedRoleId, now())
+  const row = db
+    .query('SELECT * FROM delegated_roles WHERE id = ?')
+    .get(Number(result.lastInsertRowid)) as DelegatedRoleRow
+  return mapDelegatedRole(row)
+}
+
+export function deleteDelegatedRole(
+  db: Db,
+  guildId: string,
+  id: number,
+): boolean {
+  const result = db
+    .query('DELETE FROM delegated_roles WHERE id = ? AND guild_id = ?')
+    .run(id, guildId)
+  return result.changes > 0
+}
+
+/** Reglas de roles delegados que aplican a un miembro con los roles dados. */
+export function listDelegatedRolesForGranterRoles(
+  db: Db,
+  guildId: string,
+  roleIds: string[],
+): DelegatedRole[] {
+  if (roleIds.length === 0) return []
+  const placeholders = roleIds.map(() => '?').join(', ')
+  const rows = db
+    .query(
+      `SELECT * FROM delegated_roles WHERE guild_id = ? AND granter_role_id IN (${placeholders}) ORDER BY id ASC`,
+    )
+    .all(guildId, ...roleIds) as DelegatedRoleRow[]
+  return rows.map(mapDelegatedRole)
 }
 
 /* ------------------------------ custom commands ------------------------------- */

@@ -128,6 +128,14 @@ export interface ReactionRoleGroup {
   entries: ReactionRole[]
 }
 
+export interface DelegatedRole {
+  id: number
+  guildId: string
+  granterRoleId: string
+  grantedRoleId: string
+  createdAt: string
+}
+
 export interface CustomCommand {
   id: number
   guildId: string

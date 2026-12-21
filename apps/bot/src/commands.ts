@@ -21,6 +21,7 @@ import {
   parseDuration,
   type ModAction,
 } from '@hades/core'
+import { handleDelegatedRoleCommand } from './delegatedRoles.ts'
 import {
   COLORS,
   db,
@@ -214,6 +215,31 @@ export const commandData = [
   new SlashCommandBuilder()
     .setName('serverinfo')
     .setDescription('Muestra información del servidor.'),
+  new SlashCommandBuilder()
+    .setName('amigo')
+    .setDescription('Da o quita tu rol de amigo a un miembro del servidor.')
+    .addSubcommand((subcommand) =>
+      subcommand
+        .setName('dar')
+        .setDescription('Dale tu rol de amigo a un miembro.')
+        .addUserOption((option) =>
+          option
+            .setName('usuario')
+            .setDescription('A quién darle tu rol de amigo')
+            .setRequired(true),
+        ),
+    )
+    .addSubcommand((subcommand) =>
+      subcommand
+        .setName('quitar')
+        .setDescription('Quitale tu rol de amigo a un miembro.')
+        .addUserOption((option) =>
+          option
+            .setName('usuario')
+            .setDescription('A quién quitarle tu rol de amigo')
+            .setRequired(true),
+        ),
+    ),
   new SlashCommandBuilder()
     .setName('ayuda')
     .setDescription('Muestra los comandos disponibles de Hades.'),
@@ -1026,6 +1052,7 @@ async function help(
       [
         '**Moderación:** `/ban`, `/kick`, `/timeout`, `/untimeout`, `/warn`, `/warnings`, `/purge`, `/slowmode`, `/lock`, `/unlock`',
         '**Información:** `/userinfo`, `/serverinfo`',
+        '**Roles de amigo:** si tenés un rango configurado, `/amigo dar` y `/amigo quitar` otorgan o quitan tu rol de amigo.',
         `**Comandos personalizados:** usá el prefijo \`${settings.commandPrefix}\` (por ejemplo \`${settings.commandPrefix}reglas\`).`,
         '**Tickets:** abrí uno desde el panel de tickets configurado por el staff.',
       ].join('\n\n'),
@@ -1073,6 +1100,8 @@ export async function handleChatInput(
         return await userinfo(interaction, guild)
       case 'serverinfo':
         return await serverinfo(interaction, guild)
+      case 'amigo':
+        return await handleDelegatedRoleCommand(interaction)
       case 'ayuda':
         return await help(interaction, guild)
       default:

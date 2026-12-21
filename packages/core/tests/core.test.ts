@@ -7,8 +7,12 @@ import {
   consumeOAuthState,
   countActiveTicketsForUser,
   createCustomCommand,
+  createDelegatedRole,
   createOAuthState,
   createTicket,
+  deleteDelegatedRole,
+  listDelegatedRoles,
+  listDelegatedRolesForGranterRoles,
   getCustomCommand,
   getSettings,
   normalizeCommandName,
@@ -234,6 +238,31 @@ describe('base de datos', () => {
         enabled: true,
       }),
     ).toThrow()
+    db.close()
+  })
+
+  test('roles delegados por servidor y búsqueda por rol de rango', () => {
+    const db = openDb(':memory:')
+    const jean = createDelegatedRole(db, {
+      guildId: 'g1',
+      granterRoleId: 'role-jean',
+      grantedRoleId: 'role-amigo-jean',
+    })
+    createDelegatedRole(db, {
+      guildId: 'g2',
+      granterRoleId: 'role-jean',
+      grantedRoleId: 'role-amigo-jean',
+    })
+    expect(listDelegatedRoles(db, 'g1')).toHaveLength(1)
+    expect(
+      listDelegatedRolesForGranterRoles(db, 'g1', ['role-otro', 'role-jean']),
+    ).toEqual([jean])
+    expect(
+      listDelegatedRolesForGranterRoles(db, 'g1', ['role-otro']),
+    ).toHaveLength(0)
+    expect(deleteDelegatedRole(db, 'g1', jean.id)).toBe(true)
+    expect(deleteDelegatedRole(db, 'g1', jean.id)).toBe(false)
+    expect(listDelegatedRoles(db, 'g1')).toHaveLength(0)
     db.close()
   })
 

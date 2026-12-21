@@ -1,6 +1,6 @@
 # Hades
 
-Bot de Discord en TypeScript con panel web de administración. Sirve para moderar un servidor sin escribir comandos a ciegas: tickets con transcripción, sanciones, AutoMod nativo de Discord, roles por reacción, embeds y comandos personalizados, todo desde un panel que autoguarda.
+Bot de Discord en TypeScript con panel web de administración. Sirve para moderar un servidor sin escribir comandos a ciegas: tickets con transcripción, sanciones, AutoMod nativo de Discord, roles por reacción, roles delegados por rango, embeds y comandos personalizados, todo desde un panel que autoguarda.
 
 ## Stack
 
@@ -9,7 +9,7 @@ Bun + TypeScript (strict) + Vite + React 19. API con Elysia + GraphQL Yoga + Pot
 ## Estructura
 
 - `packages/core/` — base SQLite, tipos, settings, validación de embeds, transcripciones y utilidades compartidas. Tests en `packages/core/tests/`.
-- `apps/bot/` — bot de Discord (gateway): tickets, comandos slash, comandos por prefijo, roles por reacción, AutoMod y heartbeat.
+- `apps/bot/` — bot de Discord (gateway): tickets, comandos slash, comandos por prefijo, roles por reacción, roles delegados, AutoMod y heartbeat.
 - `apps/api/` — API REST + GraphQL, OAuth2 de Discord, modo demo, entrega del panel compilado.
 - `apps/web/` — panel web React.
 
@@ -75,7 +75,7 @@ Ver canales, gestionar canales, gestionar roles (solo si usás roles por reacci�
 
 Comandos slash (con permisos y jerarquía comprobadas):
 
-`/ban`, `/kick`, `/timeout`, `/untimeout`, `/warn`, `/warnings`, `/purge`, `/slowmode`, `/lock`, `/unlock`, `/userinfo`, `/serverinfo`, `/ayuda`.
+`/ban`, `/kick`, `/timeout`, `/untimeout`, `/warn`, `/warnings`, `/purge`, `/slowmode`, `/lock`, `/unlock`, `/userinfo`, `/serverinfo`, `/amigo`, `/ayuda`.
 
 Cada sanción queda registrada en la base y se ve en el panel (Sanciones).
 
@@ -86,6 +86,10 @@ Crea, edita y borra reglas nativas de Discord AutoMod desde el panel: palabras c
 ### Roles por reacción
 
 Publicá un mensaje con reacciones unicode o personalizadas del servidor (selector de emojis con búsqueda de los emojis del servidor) mapeadas a uno o varios roles. El bot asigna o quita todos los roles al reaccionar y quitar la reacción.
+
+### Roles delegados
+
+El panel mapea un rol de rango (por ejemplo `Jean`) a un rol que ese rango puede otorgar (por ejemplo `Amigo de Jean`). Quien tiene el rol de rango usa `/amigo dar @usuario` y `/amigo quitar @usuario` en Discord; el bot valida la jerarquía de roles, aplica todas las reglas del miembro y registra cada cambio en la actividad.
 
 ### Embeds
 

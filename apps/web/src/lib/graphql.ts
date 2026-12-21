@@ -93,6 +93,24 @@ export const DELETE_REACTION_ROLE_GROUP = `
   }
 `
 
+export const DELEGATED_ROLES_QUERY = `
+  query DelegatedRoles($guildId: ID!) {
+    delegatedRoles(guildId: $guildId) { id granterRoleId grantedRoleId createdAt }
+  }
+`
+
+export const CREATE_DELEGATED_ROLE = `
+  mutation CreateDelegatedRole($guildId: ID!, $input: CreateDelegatedRoleInput!) {
+    createDelegatedRole(guildId: $guildId, input: $input) { id granterRoleId grantedRoleId createdAt }
+  }
+`
+
+export const DELETE_DELEGATED_ROLE = `
+  mutation DeleteDelegatedRole($guildId: ID!, $id: ID!) {
+    deleteDelegatedRole(guildId: $guildId, id: $id)
+  }
+`
+
 export const CUSTOM_COMMANDS_QUERY = `
   query CustomCommands($guildId: ID!) {
     customCommands(guildId: $guildId) {
