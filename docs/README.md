@@ -16,12 +16,13 @@
 
 ## Ideas pendientes
 
-- Bandeja de tickets en vivo con resumen, búsqueda y acciones desde el panel.
-- Visor de transcripciones dentro del panel con marcadores, referencias y enlaces para compartir.
-- Bienvenida/despedida y autoroles al entrar.
-- Logs por eventos del servidor.
-- Niveles/XP y roles por nivel.
-- Recordatorios y mensajes programados.
-- Encuestas y sorteos con botones.
-- Tests de integración del bot con un cliente falso de discord.js.
-- Deploy Blue/Green de API + bot con systemd cuando exista remoto.
+- [#1](https://github.com/faku-org/hades/issues/1) Bandeja de tickets en vivo con resumen, búsqueda y acciones desde el panel.
+- [#2](https://github.com/faku-org/hades/issues/2) Visor de transcripciones dentro del panel con marcadores, referencias y enlaces para compartir.
+- [#3](https://github.com/faku-org/hades/issues/3) Bienvenida/despedida y autoroles al entrar.
+- [#4](https://github.com/faku-org/hades/issues/4) Logs por eventos del servidor.
+- [#5](https://github.com/faku-org/hades/issues/5) Niveles/XP y roles por nivel.
+- [#6](https://github.com/faku-org/hades/issues/6) Recordatorios y mensajes programados.
+- [#7](https://github.com/faku-org/hades/issues/7) Encuestas y sorteos con botones.
+- [#8](https://github.com/faku-org/hades/issues/8) Filtros extra de AutoMod (enlaces, menciones masivas) con vista previa.
+- [#9](https://github.com/faku-org/hades/issues/9) Tests de integración del bot con un cliente falso de discord.js.
+- [#10](https://github.com/faku-org/hades/issues/10) Deploy Blue/Green de API + panel + bot con systemd y health check.

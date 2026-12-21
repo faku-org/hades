@@ -59,10 +59,10 @@ SQLite local (`./data/hades.db` por defecto) con: `guild_settings`, `tickets`, `
 
 ## Deploy
 
-No hay remoto ni runner configurado todavía. Cuando se cree el repo remoto en `faku-org`: rama → PR → revisión → merge a `main`; el workflow de deploy debe construir (`bun run build`), publicar, correr API y bot como unidades systemd separadas con Blue/Green y health check real de `/health` y del panel.
+Remoto: `faku-org/hades` en GitHub (público), rama principal `main`. El bot corre en la VPS dentro de un contenedor Podman rootless (`localhost/hades-bot:latest`, `Containerfile` en la raíz) como quadlet de systemd de usuario (`hades-bot.service`), con volumen nombrado `hades-data:/data`, variables en `/home/hermes/deploy/env/hades.env` y script `/home/hermes/deploy/hades-bot.sh` que hace fetch, build y restart. La API y el panel todavía no están desplegados en la VPS; falta el workflow de deploy con runner de la org, Blue/Green y health check real de `/health` y del panel ([#10](https://github.com/faku-org/hades/issues/10)).
 
 ## Desviaciones de los estándares de la casa
 
 - **UI mixta con el kit de la casa**: el panel usa tokens CSS propios en `apps/web/src/styles.css` y primitivas propias en `apps/web/src/components/`, con Geist self-hosteado vía Fontsource. `@wefaber/ui` se usa para `Onboarding` (guía de inicio); `apps/web/src/kit.css` carga las utilidades de Tailwind sin preflight y los tokens `forest` en `@layer(theme)` para que los tokens propios del panel ganen en tema oscuro y claro.
 - **TypeScript `^7.1.2`** en la raíz (el scaffold de la casa pinea `~6.0.3` por la API clásica del compiler). `wefaber-quality` corre hoy sin problemas con TS 7; si una actualización lo rompe, volver a `~6.0.3`.
-- **Sin runner de deploy todavía**: el repo es local y no tiene remote.
+- **Sin runner de deploy todavía**: el repo tiene remoto, pero el workflow de deploy automático (API + panel + bot con Blue/Green) aún no está armado.

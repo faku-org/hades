@@ -95,6 +95,18 @@ Editor con vista previa estilo Discord: contenido, título, descripción, color,
 
 Se disparan con el prefijo configurable del servidor (`!nombre` por defecto). Texto obligatorio, embed opcional, borrar el mensaje disparador y variables `{user}`, `{username}`, `{server}`, `{count}`, `{channel}`. Se pueden activar, desactivar, editar y eliminar.
 
+## Contenedor Podman (bot)
+
+El `Containerfile` de la raíz arma la imagen del bot con Bun y SQLite en `/data/hades.db`:
+
+```bash
+podman build -t localhost/hades-bot:latest -f Containerfile .
+podman run -d --name hades-bot --env-file ~/deploy/env/hades.env \
+  -v hades-data:/data localhost/hades-bot:latest
+```
+
+En la VPS corre como quadlet de systemd de usuario (`hades-bot.service`) con volumen nombrado `hades-data:/data` y variables en `~/deploy/env/hades.env`; el script de deploy es `~/deploy/hades-bot.sh`.
+
 ## Verificación
 
 ```bash
@@ -109,16 +121,16 @@ bun run build
 
 ## Ideas para seguir
 
-- Bandeja de tickets en vivo: resumen, búsqueda, acciones de reclamar/cerrar/derivar desde el panel (ver `docs/fixes-2026-12-20-v0.1.3/README.md`).
-- Visor de transcripciones dentro del panel, con marcadores, referencias y enlaces para compartir con staff (ver fixes doc).
-- Bienvenida y despedida por canal con imagen y autoroles al entrar.
-- Panel de logs por eventos (mensajes editados/borrados, entradas y salidas, cambios de rol).
-- Sistema de niveles/XP por actividad y roles por nivel.
-- Recordatorios y mensajes programados.
-- Encuestas con botones y sorteo con requisitos de participación.
-- Filtros de AutoMod adicionales (enlaces, menciones masivas) con vista previa de coincidencias.
-- Despliegue del bot y API en un mismo contenedor o unidad systemd con Blue/Green y health check.
-- Tests de integración del flujo de botones/modales con un cliente falso de discord.js.
+- [#1](https://github.com/faku-org/hades/issues/1) Bandeja de tickets en vivo: resumen, búsqueda, acciones de reclamar/cerrar/derivar desde el panel.
+- [#2](https://github.com/faku-org/hades/issues/2) Visor de transcripciones dentro del panel, con marcadores, referencias y enlaces para compartir con staff.
+- [#3](https://github.com/faku-org/hades/issues/3) Bienvenida y despedida por canal con imagen y autoroles al entrar.
+- [#4](https://github.com/faku-org/hades/issues/4) Panel de logs por eventos (mensajes editados/borrados, entradas y salidas, cambios de rol).
+- [#5](https://github.com/faku-org/hades/issues/5) Sistema de niveles/XP por actividad y roles por nivel.
+- [#6](https://github.com/faku-org/hades/issues/6) Recordatorios y mensajes programados.
+- [#7](https://github.com/faku-org/hades/issues/7) Encuestas con botones y sorteo con requisitos de participación.
+- [#8](https://github.com/faku-org/hades/issues/8) Filtros de AutoMod adicionales (enlaces, menciones masivas) con vista previa de coincidencias.
+- [#9](https://github.com/faku-org/hades/issues/9) Tests de integración del flujo de botones/modales con un cliente falso de discord.js.
+- [#10](https://github.com/faku-org/hades/issues/10) Deploy Blue/Green de API + panel + bot con systemd y health check.
 
 ## Documentación
 
