@@ -43,6 +43,24 @@ export const SETTING_DEFAULTS = {
   ticketPrefix: 'ticket-',
   commandPrefix: '!',
   ticketDmTranscript: false,
+  eventLogsEnabled: true,
+  welcomeEnabled: false,
+  welcomeChannelId: null,
+  welcomeMessage: '¡Bienvenido/a a {server}, {user}!',
+  welcomeImageUrl: null,
+  welcomeColor: '#b7f36b',
+  goodbyeEnabled: false,
+  goodbyeChannelId: null,
+  goodbyeMessage: 'Hasta luego, {username}.',
+  goodbyeImageUrl: null,
+  goodbyeColor: '#ff8585',
+  autoRoleIds: [],
+  levelsEnabled: false,
+  levelsXpMin: 15,
+  levelsXpMax: 25,
+  levelsCooldownSeconds: 60,
+  levelsAnnounceChannelId: null,
+  levelsAnnounce: true,
 } as const
 
 const SCHEMA = `
@@ -69,6 +87,24 @@ CREATE TABLE IF NOT EXISTS guild_settings (
   ticket_counter INTEGER NOT NULL DEFAULT 0,
   automod_enabled INTEGER NOT NULL DEFAULT 0,
   automod_alert_channel_id TEXT,
+  event_logs_enabled INTEGER NOT NULL DEFAULT 1,
+  welcome_enabled INTEGER NOT NULL DEFAULT 0,
+  welcome_channel_id TEXT,
+  welcome_message TEXT NOT NULL DEFAULT '¡Bienvenido/a a {server}, {user}!',
+  welcome_image_url TEXT,
+  welcome_color TEXT NOT NULL DEFAULT '#b7f36b',
+  goodbye_enabled INTEGER NOT NULL DEFAULT 0,
+  goodbye_channel_id TEXT,
+  goodbye_message TEXT NOT NULL DEFAULT 'Hasta luego, {username}.',
+  goodbye_image_url TEXT,
+  goodbye_color TEXT NOT NULL DEFAULT '#ff8585',
+  auto_role_ids TEXT NOT NULL DEFAULT '[]',
+  levels_enabled INTEGER NOT NULL DEFAULT 0,
+  levels_xp_min INTEGER NOT NULL DEFAULT 15,
+  levels_xp_max INTEGER NOT NULL DEFAULT 25,
+  levels_cooldown_seconds INTEGER NOT NULL DEFAULT 60,
+  levels_announce_channel_id TEXT,
+  levels_announce INTEGER NOT NULL DEFAULT 1,
   updated_at TEXT NOT NULL
 );
 
@@ -239,6 +275,156 @@ CREATE TABLE IF NOT EXISTS demo_store (
   key TEXT PRIMARY KEY,
   value TEXT NOT NULL
 );
+
+CREATE TABLE IF NOT EXISTS ticket_messages (
+  id INTEGER PRIMARY KEY AUTOINCREMENT,
+  guild_id TEXT NOT NULL,
+  ticket_id INTEGER NOT NULL,
+  message_index INTEGER NOT NULL,
+  author_id TEXT NOT NULL,
+  author_tag TEXT NOT NULL,
+  author_avatar_url TEXT,
+  bot INTEGER NOT NULL DEFAULT 0,
+  content TEXT NOT NULL,
+  timestamp TEXT NOT NULL,
+  attachments_json TEXT NOT NULL DEFAULT '[]',
+  embeds_json TEXT NOT NULL DEFAULT '[]',
+  UNIQUE (ticket_id, message_index)
+);
+CREATE INDEX IF NOT EXISTS ticket_messages_guild ON ticket_messages (guild_id, ticket_id);
+
+CREATE TABLE IF NOT EXISTS transcript_markers (
+  id INTEGER PRIMARY KEY AUTOINCREMENT,
+  guild_id TEXT NOT NULL,
+  transcript_id TEXT NOT NULL,
+  message_index INTEGER NOT NULL DEFAULT 0,
+  label TEXT NOT NULL,
+  note TEXT,
+  created_by_tag TEXT,
+  created_at TEXT NOT NULL
+);
+CREATE INDEX IF NOT EXISTS transcript_markers_transcript ON transcript_markers (transcript_id);
+
+CREATE TABLE IF NOT EXISTS transcript_references (
+  id INTEGER PRIMARY KEY AUTOINCREMENT,
+  guild_id TEXT NOT NULL,
+  transcript_id TEXT NOT NULL,
+  target_ticket_number INTEGER NOT NULL,
+  note TEXT,
+  created_by_tag TEXT,
+  created_at TEXT NOT NULL
+);
+
+CREATE TABLE IF NOT EXISTS transcript_shares (
+  token TEXT PRIMARY KEY,
+  guild_id TEXT NOT NULL,
+  transcript_id TEXT NOT NULL,
+  created_by_tag TEXT,
+  created_at TEXT NOT NULL,
+  expires_at TEXT NOT NULL
+);
+
+CREATE TABLE IF NOT EXISTS event_logs (
+  id INTEGER PRIMARY KEY AUTOINCREMENT,
+  guild_id TEXT NOT NULL,
+  type TEXT NOT NULL,
+  actor_id TEXT,
+  actor_tag TEXT,
+  target_id TEXT,
+  target_tag TEXT,
+  channel_id TEXT,
+  summary TEXT NOT NULL,
+  details TEXT,
+  created_at TEXT NOT NULL
+);
+CREATE INDEX IF NOT EXISTS event_logs_guild ON event_logs (guild_id, created_at);
+
+CREATE TABLE IF NOT EXISTS member_levels (
+  guild_id TEXT NOT NULL,
+  user_id TEXT NOT NULL,
+  user_tag TEXT NOT NULL,
+  xp INTEGER NOT NULL DEFAULT 0,
+  level INTEGER NOT NULL DEFAULT 0,
+  message_count INTEGER NOT NULL DEFAULT 0,
+  last_xp_at TEXT,
+  updated_at TEXT NOT NULL,
+  PRIMARY KEY (guild_id, user_id)
+);
+
+CREATE TABLE IF NOT EXISTS level_roles (
+  id INTEGER PRIMARY KEY AUTOINCREMENT,
+  guild_id TEXT NOT NULL,
+  level INTEGER NOT NULL,
+  role_id TEXT NOT NULL,
+  created_at TEXT NOT NULL,
+  UNIQUE (guild_id, level, role_id)
+);
+
+CREATE TABLE IF NOT EXISTS scheduled_messages (
+  id INTEGER PRIMARY KEY AUTOINCREMENT,
+  guild_id TEXT NOT NULL,
+  channel_id TEXT NOT NULL,
+  content TEXT NOT NULL,
+  embed_title TEXT,
+  embed_description TEXT,
+  embed_color TEXT,
+  send_at TEXT NOT NULL,
+  created_by TEXT,
+  created_by_tag TEXT,
+  status TEXT NOT NULL DEFAULT 'pending',
+  sent_at TEXT,
+  created_at TEXT NOT NULL
+);
+CREATE INDEX IF NOT EXISTS scheduled_messages_due ON scheduled_messages (status, send_at);
+
+CREATE TABLE IF NOT EXISTS polls (
+  id INTEGER PRIMARY KEY AUTOINCREMENT,
+  guild_id TEXT NOT NULL,
+  channel_id TEXT NOT NULL,
+  message_id TEXT,
+  question TEXT NOT NULL,
+  options TEXT NOT NULL,
+  allow_multiple INTEGER NOT NULL DEFAULT 0,
+  anonymous INTEGER NOT NULL DEFAULT 0,
+  status TEXT NOT NULL DEFAULT 'open',
+  created_by_tag TEXT,
+  created_at TEXT NOT NULL,
+  ends_at TEXT
+);
+
+CREATE TABLE IF NOT EXISTS poll_votes (
+  poll_id INTEGER NOT NULL,
+  user_id TEXT NOT NULL,
+  option_index INTEGER NOT NULL,
+  created_at TEXT NOT NULL,
+  PRIMARY KEY (poll_id, user_id, option_index)
+);
+
+CREATE TABLE IF NOT EXISTS giveaways (
+  id INTEGER PRIMARY KEY AUTOINCREMENT,
+  guild_id TEXT NOT NULL,
+  channel_id TEXT NOT NULL,
+  message_id TEXT,
+  prize TEXT NOT NULL,
+  description TEXT,
+  winners_count INTEGER NOT NULL DEFAULT 1,
+  ends_at TEXT NOT NULL,
+  required_role_id TEXT,
+  min_level INTEGER,
+  status TEXT NOT NULL DEFAULT 'open',
+  created_by_tag TEXT,
+  created_at TEXT NOT NULL,
+  ended_at TEXT,
+  winner_ids TEXT NOT NULL DEFAULT '[]'
+);
+
+CREATE TABLE IF NOT EXISTS giveaway_entries (
+  giveaway_id INTEGER NOT NULL,
+  user_id TEXT NOT NULL,
+  user_tag TEXT NOT NULL,
+  created_at TEXT NOT NULL,
+  PRIMARY KEY (giveaway_id, user_id)
+);
 `
 
 export function openDb(
@@ -281,6 +467,35 @@ function migrate(db: Db): void {
   if (!hasColumn('reaction_roles', 'role_ids')) {
     db.exec('ALTER TABLE reaction_roles ADD COLUMN role_ids TEXT')
   }
+  const addSettingColumn = (column: string, definition: string): void => {
+    if (!hasColumn('guild_settings', column)) {
+      db.exec(`ALTER TABLE guild_settings ADD COLUMN ${column} ${definition}`)
+    }
+  }
+  addSettingColumn('event_logs_enabled', 'INTEGER NOT NULL DEFAULT 1')
+  addSettingColumn('welcome_enabled', 'INTEGER NOT NULL DEFAULT 0')
+  addSettingColumn('welcome_channel_id', 'TEXT')
+  addSettingColumn(
+    'welcome_message',
+    "TEXT NOT NULL DEFAULT '¡Bienvenido/a a {server}, {user}!'",
+  )
+  addSettingColumn('welcome_image_url', 'TEXT')
+  addSettingColumn('welcome_color', "TEXT NOT NULL DEFAULT '#b7f36b'")
+  addSettingColumn('goodbye_enabled', 'INTEGER NOT NULL DEFAULT 0')
+  addSettingColumn('goodbye_channel_id', 'TEXT')
+  addSettingColumn(
+    'goodbye_message',
+    "TEXT NOT NULL DEFAULT 'Hasta luego, {username}.'",
+  )
+  addSettingColumn('goodbye_image_url', 'TEXT')
+  addSettingColumn('goodbye_color', "TEXT NOT NULL DEFAULT '#ff8585'")
+  addSettingColumn('auto_role_ids', "TEXT NOT NULL DEFAULT '[]'")
+  addSettingColumn('levels_enabled', 'INTEGER NOT NULL DEFAULT 0')
+  addSettingColumn('levels_xp_min', 'INTEGER NOT NULL DEFAULT 15')
+  addSettingColumn('levels_xp_max', 'INTEGER NOT NULL DEFAULT 25')
+  addSettingColumn('levels_cooldown_seconds', 'INTEGER NOT NULL DEFAULT 60')
+  addSettingColumn('levels_announce_channel_id', 'TEXT')
+  addSettingColumn('levels_announce', 'INTEGER NOT NULL DEFAULT 1')
   const legacySettings = db
     .query(
       'SELECT guild_id, ticket_staff_role_id FROM guild_settings WHERE ticket_staff_role_ids IS NULL AND ticket_staff_role_id IS NOT NULL',
@@ -329,6 +544,24 @@ interface SettingsRow {
   ticket_counter: number | null
   automod_enabled: number | null
   automod_alert_channel_id: string | null
+  event_logs_enabled: number | null
+  welcome_enabled: number | null
+  welcome_channel_id: string | null
+  welcome_message: string | null
+  welcome_image_url: string | null
+  welcome_color: string | null
+  goodbye_enabled: number | null
+  goodbye_channel_id: string | null
+  goodbye_message: string | null
+  goodbye_image_url: string | null
+  goodbye_color: string | null
+  auto_role_ids: string | null
+  levels_enabled: number | null
+  levels_xp_min: number | null
+  levels_xp_max: number | null
+  levels_cooldown_seconds: number | null
+  levels_announce_channel_id: string | null
+  levels_announce: number | null
   updated_at: string
 }
 
@@ -367,6 +600,31 @@ function mapSettings(row: SettingsRow): GuildSettings {
     ticketCounter: row.ticket_counter ?? 0,
     automodEnabled: Boolean(row.automod_enabled),
     automodAlertChannelId: row.automod_alert_channel_id,
+    eventLogsEnabled:
+      row.event_logs_enabled === null
+        ? SETTING_DEFAULTS.eventLogsEnabled
+        : Boolean(row.event_logs_enabled),
+    welcomeEnabled: Boolean(row.welcome_enabled),
+    welcomeChannelId: row.welcome_channel_id,
+    welcomeMessage: row.welcome_message ?? SETTING_DEFAULTS.welcomeMessage,
+    welcomeImageUrl: row.welcome_image_url,
+    welcomeColor: row.welcome_color ?? SETTING_DEFAULTS.welcomeColor,
+    goodbyeEnabled: Boolean(row.goodbye_enabled),
+    goodbyeChannelId: row.goodbye_channel_id,
+    goodbyeMessage: row.goodbye_message ?? SETTING_DEFAULTS.goodbyeMessage,
+    goodbyeImageUrl: row.goodbye_image_url,
+    goodbyeColor: row.goodbye_color ?? SETTING_DEFAULTS.goodbyeColor,
+    autoRoleIds: parseIdList(row.auto_role_ids) ?? [],
+    levelsEnabled: Boolean(row.levels_enabled),
+    levelsXpMin: row.levels_xp_min ?? SETTING_DEFAULTS.levelsXpMin,
+    levelsXpMax: row.levels_xp_max ?? SETTING_DEFAULTS.levelsXpMax,
+    levelsCooldownSeconds:
+      row.levels_cooldown_seconds ?? SETTING_DEFAULTS.levelsCooldownSeconds,
+    levelsAnnounceChannelId: row.levels_announce_channel_id,
+    levelsAnnounce:
+      row.levels_announce === null
+        ? SETTING_DEFAULTS.levelsAnnounce
+        : Boolean(row.levels_announce),
     updatedAt: row.updated_at,
   }
 }
@@ -405,6 +663,24 @@ const SETTING_COLUMNS: Record<keyof GuildSettingsPatch, string> = {
   ticketDmTranscript: 'ticket_dm_transcript',
   automodEnabled: 'automod_enabled',
   automodAlertChannelId: 'automod_alert_channel_id',
+  eventLogsEnabled: 'event_logs_enabled',
+  welcomeEnabled: 'welcome_enabled',
+  welcomeChannelId: 'welcome_channel_id',
+  welcomeMessage: 'welcome_message',
+  welcomeImageUrl: 'welcome_image_url',
+  welcomeColor: 'welcome_color',
+  goodbyeEnabled: 'goodbye_enabled',
+  goodbyeChannelId: 'goodbye_channel_id',
+  goodbyeMessage: 'goodbye_message',
+  goodbyeImageUrl: 'goodbye_image_url',
+  goodbyeColor: 'goodbye_color',
+  autoRoleIds: 'auto_role_ids',
+  levelsEnabled: 'levels_enabled',
+  levelsXpMin: 'levels_xp_min',
+  levelsXpMax: 'levels_xp_max',
+  levelsCooldownSeconds: 'levels_cooldown_seconds',
+  levelsAnnounceChannelId: 'levels_announce_channel_id',
+  levelsAnnounce: 'levels_announce',
 }
 
 export function updateSettings(

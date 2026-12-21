@@ -1,0 +1,51 @@
+# API + panel web compilado (apps/web/dist la sirve apps/api).
+# Etapa 1: instalar dependencias (incluye dev, necesarias para Vite) y buildear el panel.
+FROM oven/bun:1.5.0 AS build
+
+WORKDIR /app
+
+# Linker aislado por workspace: van todos los package.json antes del install.
+COPY package.json bun.lock ./
+COPY packages/core/package.json packages/core/
+COPY apps/bot/package.json apps/bot/
+COPY apps/api/package.json apps/api/
+COPY apps/web/package.json apps/web/
+
+RUN bun install --frozen-lockfile
+
+COPY packages/core packages/core
+COPY apps/api apps/api
+COPY apps/web apps/web
+
+RUN bun run build
+
+# Etapa 2: runtime con dependencias de producción y el panel ya compilado.
+FROM oven/bun:1.5.0
+
+WORKDIR /app
+
+COPY package.json bun.lock ./
+COPY packages/core/package.json packages/core/
+COPY apps/bot/package.json apps/bot/
+COPY apps/api/package.json apps/api/
+COPY apps/web/package.json apps/web/
+
+RUN bun install --frozen-lockfile --production --ignore-scripts
+
+COPY --from=build /app/packages/core packages/core
+COPY --from=build /app/apps/api apps/api
+COPY --from=build /app/apps/web/dist apps/web/dist
+
+RUN mkdir -p /data && chown -R bun:bun /data
+
+ENV NODE_ENV=production
+ENV DATABASE_PATH=/data/hades.db
+VOLUME ["/data"]
+EXPOSE 3000
+
+USER bun
+
+HEALTHCHECK --interval=30s --timeout=5s --start-period=10s --retries=3 \
+  CMD bun -e "fetch('http://127.0.0.1:3000/health').then(r => process.exit(r.ok ? 0 : 1)).catch(() => process.exit(1))"
+
+CMD ["bun", "apps/api/src/index.ts"]

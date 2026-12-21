@@ -9,7 +9,11 @@ export interface QueryState<T> {
   error: string | null
 }
 
-export function useQuery<T>(fetcher: () => Promise<T>, deps: unknown[]) {
+export function useQuery<T>(
+  fetcher: () => Promise<T>,
+  deps: unknown[],
+  options: { pollMs?: number } = {},
+) {
   const fetcherRef = useRef(fetcher)
   fetcherRef.current = fetcher
   const [state, setState] = useState<QueryState<T>>({
@@ -18,6 +22,7 @@ export function useQuery<T>(fetcher: () => Promise<T>, deps: unknown[]) {
     error: null,
   })
   const requestId = useRef(0)
+  const pollMs = options.pollMs
 
   const run = useCallback(async (background = false) => {
     const id = ++requestId.current
@@ -45,6 +50,19 @@ export function useQuery<T>(fetcher: () => Promise<T>, deps: unknown[]) {
     void run()
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, deps)
+
+  useEffect(() => {
+    if (!pollMs || pollMs <= 0) return
+    const refreshIfVisible = () => {
+      if (document.visibilityState === 'visible') void run(true)
+    }
+    const timer = window.setInterval(refreshIfVisible, pollMs)
+    document.addEventListener('visibilitychange', refreshIfVisible)
+    return () => {
+      window.clearInterval(timer)
+      document.removeEventListener('visibilitychange', refreshIfVisible)
+    }
+  }, [pollMs, run])
 
   return {
     ...state,

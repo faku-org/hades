@@ -1,5 +1,6 @@
 export * from './db.ts'
 export * from './embeds.ts'
+export * from './features.ts'
 export * from './transcript.ts'
 export * from './types.ts'
 export * from './utils.ts'

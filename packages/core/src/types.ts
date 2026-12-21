@@ -20,6 +20,24 @@ export interface GuildSettings {
   ticketCounter: number
   automodEnabled: boolean
   automodAlertChannelId: string | null
+  eventLogsEnabled: boolean
+  welcomeEnabled: boolean
+  welcomeChannelId: string | null
+  welcomeMessage: string
+  welcomeImageUrl: string | null
+  welcomeColor: string
+  goodbyeEnabled: boolean
+  goodbyeChannelId: string | null
+  goodbyeMessage: string
+  goodbyeImageUrl: string | null
+  goodbyeColor: string
+  autoRoleIds: string[]
+  levelsEnabled: boolean
+  levelsXpMin: number
+  levelsXpMax: number
+  levelsCooldownSeconds: number
+  levelsAnnounceChannelId: string | null
+  levelsAnnounce: boolean
   updatedAt: string
 }
 
@@ -243,4 +261,162 @@ export interface DiscordEmbedPayload {
   thumbnail?: { url: string }
   fields?: { name: string; value: string; inline: boolean }[]
   timestamp?: string
+}
+
+/* --------------------------- tickets: summary & search --------------------------- */
+
+export interface TicketSummary {
+  total: number
+  open: number
+  claimed: number
+  closed: number
+  active: number
+  last7Days: number
+  avgClaimMinutes: number | null
+}
+
+export interface TicketSearchResult {
+  ticket: Ticket
+  score: number
+  snippet: string
+}
+
+/* ------------------------------ transcript extras ------------------------------ */
+
+export interface TranscriptMarker {
+  id: number
+  guildId: string
+  transcriptId: string
+  messageIndex: number
+  label: string
+  note: string | null
+  createdByTag: string | null
+  createdAt: string
+}
+
+export interface TranscriptReference {
+  id: number
+  guildId: string
+  transcriptId: string
+  targetTicketNumber: number
+  note: string | null
+  createdByTag: string | null
+  createdAt: string
+}
+
+export interface TranscriptShare {
+  token: string
+  guildId: string
+  transcriptId: string
+  createdByTag: string | null
+  createdAt: string
+  expiresAt: string
+  url: string
+}
+
+/* --------------------------------- event logs ---------------------------------- */
+
+export interface EventLog {
+  id: number
+  guildId: string
+  type: string
+  actorId: string | null
+  actorTag: string | null
+  targetId: string | null
+  targetTag: string | null
+  channelId: string | null
+  summary: string
+  details: string | null
+  createdAt: string
+}
+
+/* ------------------------------- levels & roles -------------------------------- */
+
+export interface MemberLevel {
+  guildId: string
+  userId: string
+  userTag: string
+  xp: number
+  level: number
+  messageCount: number
+  lastXpAt: string | null
+  updatedAt: string
+}
+
+export interface LevelRole {
+  id: number
+  guildId: string
+  level: number
+  roleId: string
+  createdAt: string
+}
+
+export interface XpResult {
+  before: MemberLevel
+  after: MemberLevel
+  leveledUp: boolean
+}
+
+/* ---------------------------- scheduled messages ----------------------------- */
+
+export type ScheduledStatus = 'pending' | 'sent' | 'cancelled' | 'failed'
+
+export interface ScheduledMessage {
+  id: number
+  guildId: string
+  channelId: string
+  content: string
+  embedTitle: string | null
+  embedDescription: string | null
+  embedColor: string | null
+  sendAt: string
+  createdBy: string | null
+  createdByTag: string | null
+  status: ScheduledStatus
+  sentAt: string | null
+  createdAt: string
+}
+
+/* ------------------------------ polls & giveaways ------------------------------ */
+
+export interface PollOptionResult {
+  index: number
+  label: string
+  votes: number
+}
+
+export interface Poll {
+  id: number
+  guildId: string
+  channelId: string
+  messageId: string | null
+  question: string
+  options: string[]
+  allowMultiple: boolean
+  anonymous: boolean
+  status: 'open' | 'closed'
+  createdByTag: string | null
+  createdAt: string
+  endsAt: string | null
+  results: PollOptionResult[]
+  totalVotes: number
+}
+
+export interface Giveaway {
+  id: number
+  guildId: string
+  channelId: string
+  messageId: string | null
+  prize: string
+  description: string | null
+  winnersCount: number
+  endsAt: string
+  requiredRoleId: string | null
+  minLevel: number | null
+  status: 'open' | 'ended' | 'cancelled'
+  createdByTag: string | null
+  createdAt: string
+  endedAt: string | null
+  winnerIds: string[]
+  entries: number
 }

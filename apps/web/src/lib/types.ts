@@ -60,6 +60,24 @@ export interface GuildSettings {
   ticketDmTranscript: boolean
   automodEnabled: boolean
   automodAlertChannelId: string | null
+  eventLogsEnabled: boolean
+  welcomeEnabled: boolean
+  welcomeChannelId: string | null
+  welcomeMessage: string
+  welcomeImageUrl: string | null
+  welcomeColor: string
+  goodbyeEnabled: boolean
+  goodbyeChannelId: string | null
+  goodbyeMessage: string
+  goodbyeImageUrl: string | null
+  goodbyeColor: string
+  autoRoleIds: string[]
+  levelsEnabled: boolean
+  levelsXpMin: number
+  levelsXpMax: number
+  levelsCooldownSeconds: number
+  levelsAnnounceChannelId: string | null
+  levelsAnnounce: boolean
   updatedAt: string
 }
 
@@ -256,4 +274,202 @@ export interface Dashboard {
   recentActivity: Activity[]
   ticketSeries: DayStat[]
   bot: BotStatus
+}
+
+/* --------------------------- tickets & transcripciones --------------------------- */
+
+export interface TicketSummary {
+  total: number
+  open: number
+  claimed: number
+  closed: number
+  active: number
+  last7Days: number
+  avgClaimMinutes: number | null
+}
+
+export interface TicketSearchResult {
+  score: number
+  snippet: string
+  ticket: Ticket
+}
+
+export interface MessageAttachment {
+  url: string
+  name: string
+}
+
+export interface MessageEmbed {
+  title: string | null
+  description: string | null
+}
+
+export interface TranscriptMessage {
+  authorId: string
+  authorTag: string
+  authorAvatarUrl: string | null
+  bot: boolean
+  content: string
+  timestamp: string
+  attachments: MessageAttachment[]
+  embeds: MessageEmbed[]
+}
+
+export interface TranscriptMarker {
+  id: string
+  messageIndex: number
+  label: string
+  note: string | null
+  createdByTag: string
+  createdAt: string
+}
+
+export interface TranscriptReference {
+  id: string
+  targetTicketNumber: number
+  note: string | null
+  createdByTag: string
+  createdAt: string
+}
+
+export interface TranscriptShare {
+  token: string
+  createdAt: string
+  expiresAt: string
+  url: string
+}
+
+export interface TranscriptDetail {
+  transcript: Transcript
+  messages: TranscriptMessage[]
+  markers: TranscriptMarker[]
+  references: TranscriptReference[]
+  shares: TranscriptShare[]
+}
+
+/* ----------------------------------- logs ------------------------------------ */
+
+export interface EventLog {
+  id: string
+  type: string
+  actorId: string | null
+  actorTag: string | null
+  targetId: string | null
+  targetTag: string | null
+  channelId: string | null
+  summary: string
+  details: string | null
+  createdAt: string
+}
+
+/* ---------------------------------- niveles ---------------------------------- */
+
+export interface MemberLevel {
+  guildId: string
+  userId: string
+  userTag: string
+  xp: number
+  level: number
+  messageCount: number
+  lastXpAt: string | null
+  updatedAt: string
+}
+
+export interface LevelRole {
+  id: string
+  level: number
+  roleId: string
+  createdAt: string
+}
+
+/* ------------------------------ mensajes programados ------------------------------ */
+
+export interface ScheduledMessage {
+  id: string
+  channelId: string
+  content: string
+  embedTitle: string | null
+  embedDescription: string | null
+  embedColor: string | null
+  sendAt: string
+  createdByTag: string
+  status: string
+  sentAt: string | null
+  createdAt: string
+}
+
+export interface CreateScheduledMessageInput {
+  channelId: string
+  content: string
+  embedTitle?: string | null
+  embedDescription?: string | null
+  embedColor?: string | null
+  sendAt: string
+}
+
+/* --------------------------- encuestas y sorteos --------------------------- */
+
+export interface PollResult {
+  index: number
+  label: string
+  votes: number
+}
+
+export interface Poll {
+  id: string
+  channelId: string
+  messageId: string | null
+  question: string
+  options: string[]
+  allowMultiple: boolean
+  anonymous: boolean
+  status: string
+  createdByTag: string
+  createdAt: string
+  endsAt: string | null
+  results: PollResult[]
+  totalVotes: number
+}
+
+export interface CreatePollInput {
+  channelId: string
+  question: string
+  options: string[]
+  allowMultiple: boolean
+  anonymous: boolean
+  endsAt?: string | null
+}
+
+export interface Giveaway {
+  id: string
+  channelId: string
+  messageId: string | null
+  prize: string
+  description: string | null
+  winnersCount: number
+  endsAt: string
+  requiredRoleId: string | null
+  minLevel: number | null
+  status: string
+  createdByTag: string
+  createdAt: string
+  endedAt: string | null
+  winnerIds: string[]
+  entries: number
+}
+
+export interface CreateGiveawayInput {
+  channelId: string
+  prize: string
+  description?: string | null
+  winnersCount: number
+  endsAt: string
+  requiredRoleId?: string | null
+  minLevel?: number | null
+}
+
+export interface AutoModPreview {
+  matched: boolean
+  matches: string[]
+  reason: string
 }

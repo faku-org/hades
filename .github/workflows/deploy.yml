@@ -1,0 +1,46 @@
+name: Deploy
+
+# Push a main → checks + build + deploy del bot y de la API/panel en el VPS
+# (runner self-hosted de faku-org). Los scripts del VPS construyen imágenes
+# etiquetadas con el SHA, verifican salud/conexión y hacen rollback si falla.
+on:
+  push:
+    branches: [main]
+  workflow_dispatch:
+
+concurrency:
+  group: deploy-hades
+  cancel-in-progress: false
+
+permissions:
+  contents: read
+
+jobs:
+  deploy:
+    runs-on: self-hosted
+    timeout-minutes: 20
+    steps:
+      - name: Checkout
+        uses: actions/checkout@v5
+
+      - name: Setup Bun
+        uses: oven-sh/setup-bun@v2
+        with:
+          bun-version: 1.5.0
+
+      - name: Install deps
+        run: bun install --frozen-lockfile
+
+      - name: Check
+        run: bun run check
+
+      - name: Build
+        run: bun run build
+
+      - name: Deploy en VPS
+        run: |
+          set -euo pipefail
+          ~/deploy/hades-bot.sh "$GITHUB_SHA"
+          echo "Bot desplegado: ${GITHUB_SHA::7}"
+          ~/deploy/hades-api.sh "$GITHUB_SHA"
+          echo "API y panel desplegados: ${GITHUB_SHA::7}"

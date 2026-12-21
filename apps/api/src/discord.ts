@@ -5,6 +5,7 @@ import {
   type DiscordEmbedPayload,
   getDemoStore,
   setDemoStore,
+  type TranscriptMessage,
 } from '@hades/core'
 import { defaultDemoAutomodRules, demoResources } from './fixtures.ts'
 
@@ -80,6 +81,16 @@ export interface DiscordService {
     files?: OutgoingFile[],
   ): Promise<{ id: string }>
   deleteMessage(channelId: string, messageId: string): Promise<void>
+  editMessage(
+    channelId: string,
+    messageId: string,
+    payload: OutgoingMessage,
+  ): Promise<void>
+  getChannelMessages(
+    channelId: string,
+    limit?: number,
+  ): Promise<TranscriptMessage[]>
+  deleteChannel(channelId: string): Promise<void>
   addReaction(
     channelId: string,
     messageId: string,
@@ -193,19 +204,38 @@ function mapRule(raw: RawRule): AutoModRule {
   }
 }
 
+export const LINK_KEYWORDS = [
+  '*http*',
+  '*https*',
+  '*.com',
+  '*.net',
+  '*.org',
+  '*.gg',
+  '*.io',
+  '*.uy',
+  '*discord.gg*',
+  '*discord.com/invite*',
+]
+
 export function autoModRuleBody(
   input: AutoModRuleInput,
 ): Record<string, unknown> {
   const trigger_metadata: Record<string, unknown> = {}
-  if (input.triggerType === 1) {
-    trigger_metadata.keyword_filter = input.keywordFilter
+  /* Discord no tiene un trigger de enlaces: se modela con palabras clave
+     que cubren dominios e invitaciones habituales. */
+  const effectiveTrigger = input.triggerType === 6 ? 1 : input.triggerType
+  if (effectiveTrigger === 1) {
+    trigger_metadata.keyword_filter =
+      input.triggerType === 6
+        ? [...new Set([...LINK_KEYWORDS, ...input.keywordFilter])]
+        : input.keywordFilter
     if (input.regexPatterns.length > 0)
       trigger_metadata.regex_patterns = input.regexPatterns
     if (input.allowList.length > 0)
       trigger_metadata.allow_list = input.allowList
   }
-  if (input.triggerType === 4) trigger_metadata.presets = input.presets
-  if (input.triggerType === 5) {
+  if (effectiveTrigger === 4) trigger_metadata.presets = input.presets
+  if (effectiveTrigger === 5) {
     trigger_metadata.mention_total_limit = input.mentionLimit ?? 5
     trigger_metadata.mention_raid_protection = false
   }
@@ -221,7 +251,7 @@ export function autoModRuleBody(
   return {
     name: input.name,
     event_type: 1,
-    trigger_type: input.triggerType,
+    trigger_type: effectiveTrigger,
     trigger_metadata,
     actions,
     enabled: input.enabled,
@@ -347,6 +377,80 @@ export class RestDiscord implements DiscordService {
         allowNotFound: true,
       },
     )
+  }
+
+  async editMessage(
+    channelId: string,
+    messageId: string,
+    payload: OutgoingMessage,
+  ): Promise<void> {
+    await this.request(
+      'PATCH',
+      `/channels/${channelId}/messages/${messageId}`,
+      {
+        json: payload,
+        allowNotFound: true,
+      },
+    )
+  }
+
+  async getChannelMessages(
+    channelId: string,
+    limit = 100,
+  ): Promise<TranscriptMessage[]> {
+    const raw = await this.request<
+      {
+        id: string
+        content: string
+        timestamp: string
+        author: {
+          id: string
+          username: string
+          global_name?: string | null
+          avatar?: string | null
+          bot?: boolean
+        }
+        attachments?: { url: string; filename?: string; name?: string }[]
+        embeds?: {
+          title?: string
+          description?: string
+          fields?: { name: string; value: string }[]
+        }[]
+      }[]
+    >(
+      'GET',
+      `/channels/${channelId}/messages?limit=${Math.min(Math.max(limit, 1), 100)}`,
+      { allowNotFound: true },
+    )
+    return (raw ?? [])
+      .slice()
+      .reverse()
+      .map((message) => ({
+        authorId: message.author.id,
+        authorTag: message.author.global_name ?? message.author.username,
+        authorAvatarUrl: message.author.avatar
+          ? `https://cdn.discordapp.com/avatars/${message.author.id}/${message.author.avatar}.png?size=64`
+          : null,
+        bot: Boolean(message.author.bot),
+        timestamp: message.timestamp,
+        content: message.content ?? '',
+        attachments: (message.attachments ?? []).map((file) => ({
+          url: file.url,
+          name: file.filename ?? file.name ?? 'archivo',
+        })),
+        embeds: (message.embeds ?? []).map((embed) => ({
+          title: embed.title,
+          description: embed.description,
+          fields: embed.fields,
+        })),
+      }))
+  }
+
+  async deleteChannel(channelId: string): Promise<void> {
+    await this.request('DELETE', `/channels/${channelId}`, {
+      allowNotFound: true,
+      reason: 'Ticket cerrado desde el panel de Hades',
+    })
   }
 
   async addReaction(
@@ -503,8 +607,58 @@ export class DemoDiscord implements DiscordService {
   }
 
   async deleteMessage(): Promise<void> {}
+  async editMessage(): Promise<void> {}
+  async deleteChannel(): Promise<void> {}
   async addReaction(): Promise<void> {}
   async removeOwnReaction(): Promise<void> {}
+
+  async getChannelMessages(channelId: string): Promise<TranscriptMessage[]> {
+    const ticket = this.db
+      .query('SELECT * FROM tickets WHERE channel_id = ?')
+      .get(channelId) as {
+      user_id: string
+      user_tag: string
+      subject: string
+      description: string
+      created_at: string
+    } | null
+    if (!ticket) {
+      return [
+        {
+          authorId: 'demo-staff',
+          authorTag: 'Moderadores',
+          timestamp: new Date().toISOString(),
+          content: 'Ticket cerrado desde el panel.',
+          attachments: [],
+          embeds: [],
+        },
+      ]
+    }
+    const started = ticket.created_at
+    const replied = new Date(
+      new Date(started).getTime() + 5 * 60 * 1000,
+    ).toISOString()
+    return [
+      {
+        authorId: ticket.user_id,
+        authorTag: ticket.user_tag,
+        timestamp: started,
+        content: `${ticket.subject}\n${ticket.description}`,
+        attachments: [],
+        embeds: [],
+      },
+      {
+        authorId: 'demo-mod',
+        authorTag: 'Moderadores',
+        bot: false,
+        timestamp: replied,
+        content:
+          '¡Hola! Gracias por escribir. Ya estamos revisando tu caso y te respondemos por acá.',
+        attachments: [],
+        embeds: [],
+      },
+    ]
+  }
 
   async getResources(): Promise<GuildResources> {
     return demoResources()

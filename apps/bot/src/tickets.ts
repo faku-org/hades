@@ -30,6 +30,7 @@ import {
   getTicketByChannel,
   type GuildSettings,
   hexToInt,
+  saveTicketMessages,
   setTicketWelcomeMessage,
   slugify,
   type Ticket,
@@ -37,7 +38,6 @@ import {
   transcriptFileName,
 } from '@hades/core'
 import {
-  COLORS,
   db,
   errorMessage,
   isStaff,
@@ -621,6 +621,7 @@ async function closeTicketFlow(
     )
   }
   const transcriptMessages = collectTranscriptMessages(rawMessages)
+  saveTicketMessages(db, ticket.guildId, ticket.id, transcriptMessages)
   const html = buildTranscriptHtml({
     ticket,
     guildName: guild.name,

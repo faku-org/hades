@@ -129,7 +129,7 @@ export function buildTranscriptHtml(input: TranscriptInput): string {
   .body { min-width:0; flex:1; }
   .body header { display:flex; flex-wrap:wrap; align-items:center; gap:8px; margin-bottom:4px; }
   .author { font-weight:650; }
-  .bot { font-size:10px; letter-spacing:0.05em; background:#3a2f6b; color:#d9d2ff; padding:2px 5px; border-radius:4px; }
+  .bot { font-size:11px; letter-spacing:0.05em; background:#3a2f6b; color:#d9d2ff; padding:2px 5px; border-radius:4px; }
   time { color:var(--muted); font-size:12px; font-variant-numeric:tabular-nums; }
   .content { white-space:pre-wrap; overflow-wrap:anywhere; }
   .content.empty { color:var(--muted); font-style:italic; }

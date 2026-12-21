@@ -1,4 +1,5 @@
 import {
+  type Client,
   type ColorResolvable,
   EmbedBuilder,
   type Guild,
@@ -46,9 +47,11 @@ export function logActivity(
 export async function sendLogEmbed(
   guild: Guild,
   embed: EmbedBuilder,
+  options: { requireEventLogs?: boolean } = {},
 ): Promise<void> {
   try {
     const settings = getSettings(db, guild.id)
+    if (options.requireEventLogs && !settings.eventLogsEnabled) return
     if (!settings.logChannelId) return
     const channel = await guild.channels
       .fetch(settings.logChannelId)
@@ -59,6 +62,16 @@ export async function sendLogEmbed(
   } catch (error) {
     console.warn('[bot] No se pudo enviar el embed de registro:', error)
   }
+}
+
+export async function resolveGuild(
+  client: Client,
+  guildId: string,
+): Promise<Guild | null> {
+  const cached = client.guilds.cache.get(guildId)
+  if (cached) return cached
+  if (typeof client.guilds.fetch !== 'function') return null
+  return client.guilds.fetch(guildId).catch(() => null)
 }
 
 export function isStaff(member: GuildMember, settings: GuildSettings): boolean {

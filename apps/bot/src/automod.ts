@@ -1,6 +1,6 @@
 import { EmbedBuilder, type AutoModerationActionExecution } from 'discord.js'
-import { COLORS, db, logActivity, sendLogEmbed, userTag } from './runtime.ts'
-import { getSettings } from '@hades/core'
+import { COLORS, db, logActivity, userTag } from './runtime.ts'
+import { addEventLog, getSettings } from '@hades/core'
 
 export async function handleAutoModExecution(
   execution: AutoModerationActionExecution,
@@ -30,6 +30,32 @@ export async function handleAutoModExecution(
       `AutoMod bloqueó un mensaje de ${tag} en ${channel} (regla: ${ruleName})`,
     )
 
+    const preview = execution.matchedContent ?? execution.content
+    const summary = `AutoMod bloqueó un mensaje de ${tag} en ${channel} (regla: ${ruleName})`
+    try {
+      addEventLog(db, {
+        guildId: guild.id,
+        type: 'automod',
+        actorId: null,
+        actorTag: null,
+        targetId: target?.id ?? execution.userId,
+        targetTag: tag,
+        channelId: execution.channelId ?? null,
+        summary,
+        details:
+          [
+            execution.matchedKeyword
+              ? `Palabra: ${execution.matchedKeyword}`
+              : null,
+            preview ? `Contenido: ${preview.slice(0, 500)}` : null,
+          ]
+            .filter(Boolean)
+            .join('\n') || null,
+      })
+    } catch (logError) {
+      console.warn('[bot] No se pudo registrar el evento de AutoMod:', logError)
+    }
+
     const settings = getSettings(db, guild.id)
     const logChannelId = settings.automodAlertChannelId || settings.logChannelId
     if (!logChannelId) return
@@ -57,7 +83,6 @@ export async function handleAutoModExecution(
         value: execution.matchedKeyword.slice(0, 1024),
       })
     }
-    const preview = execution.matchedContent ?? execution.content
     if (preview)
       embed.addFields({ name: 'Contenido', value: preview.slice(0, 1024) })
     await logChannel.send({ embeds: [embed] }).catch(() => undefined)

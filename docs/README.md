@@ -5,26 +5,16 @@
 | [README.md](../README.md)                                    | Qué es Hades, cómo correrlo, configurar Discord y features        |
 | [ARCHITECTURE.md](../ARCHITECTURE.md)                        | Forma del sistema, datos, calidad, deploy y desviaciones          |
 | [DESIGN.md](../DESIGN.md)                                    | Tema, componentes, pantallas, movimiento y decisiones visuales    |
+| [deploy.md](deploy.md)                                       | Workflow de deploy, runner self-hosted, Blue/Green y rollback     |
+| [fixes-2026-12-20-v0.2.0](fixes-2026-12-20-v0.2.0/README.md) | Issues #1–#12: features, tests, deploy y contenido de Centrum     |
 | [fixes-2026-12-20-v0.1.4](fixes-2026-12-20-v0.1.4/README.md) | Sidebar, desplegables propios, auditoría y onboarding del kit     |
 | [fixes-2026-12-20-v0.1.3](fixes-2026-12-20-v0.1.3/README.md) | Selectores propios, sidebar flotante y fixes de layout            |
 | `adr/`                                                       | Decisiones que se desvían de los estándares (crear si hace falta) |
 
 ## Estado
 
-- Repo público: [faku-org/hades](https://github.com/faku-org/hades) (rama principal `main`). Los pendientes están abiertos como issues [#1](https://github.com/faku-org/hades/issues/1) a [#10](https://github.com/faku-org/hades/issues/10).
-- Panel web verificado en Edge headless sobre el build servido por la API en modo demo: login demo, autosave persistente, las diez secciones, crear comando, enviar embed, crear regla de AutoMod, publicar roles por reacción, tema claro y vista móvil.
-- Bot real corriendo en la VPS dentro de un contenedor Podman rootless (`localhost/hades-bot:latest`, quadlet `hades-bot.service`, volumen `hades-data:/data`, deploy en `/home/hermes/deploy/hades-bot.sh`, env en `/home/hermes/deploy/env/hades.env`): conectado a Discord en 4 servidores (2026-12-20). La lógica de utilidades, embeds, transcripciones y base está cubierta por tests unitarios en `packages/core/tests/core.test.ts`.
-- API y panel todavía no están desplegados en la VPS ([#10](https://github.com/faku-org/hades/issues/10)).
-
-## Ideas pendientes
-
-- [#1](https://github.com/faku-org/hades/issues/1) Bandeja de tickets en vivo con resumen, búsqueda y acciones desde el panel.
-- [#2](https://github.com/faku-org/hades/issues/2) Visor de transcripciones dentro del panel con marcadores, referencias y enlaces para compartir.
-- [#3](https://github.com/faku-org/hades/issues/3) Bienvenida/despedida y autoroles al entrar.
-- [#4](https://github.com/faku-org/hades/issues/4) Logs por eventos del servidor.
-- [#5](https://github.com/faku-org/hades/issues/5) Niveles/XP y roles por nivel.
-- [#6](https://github.com/faku-org/hades/issues/6) Recordatorios y mensajes programados.
-- [#7](https://github.com/faku-org/hades/issues/7) Encuestas y sorteos con botones.
-- [#8](https://github.com/faku-org/hades/issues/8) Filtros extra de AutoMod (enlaces, menciones masivas) con vista previa.
-- [#9](https://github.com/faku-org/hades/issues/9) Tests de integración del bot con un cliente falso de discord.js.
-- [#10](https://github.com/faku-org/hades/issues/10) Deploy Blue/Green de API + panel + bot con systemd y health check.
+- Repo público: [faku-org/hades](https://github.com/faku-org/hades) (rama principal `main`). Los issues [#1](https://github.com/faku-org/hades/issues/1) a [#12](https://github.com/faku-org/hades/issues/12) quedaron implementados en la v0.2.0; el detalle está en [fixes-2026-12-20-v0.2.0](fixes-2026-12-20-v0.2.0/README.md).
+- Panel web verificado en Edge headless sobre el build servido por la API en modo demo: login demo, autosave persistente, las 16 secciones, búsqueda de tickets, visor de transcripciones con marcas/referencias/compartir, ranking de niveles, vista previa de AutoMod, tema claro y vista móvil, sin errores de página ni de GraphQL.
+- Deploy en la VPS vía GitHub Actions (`.github/workflows/deploy.yml`, runner self-hosted de `faku-org`): bot en `localhost/hades-bot` con volumen `hades-data:/data`; API + panel en slots Blue/Green `127.0.0.1:3091`/`3092` detrás de Nginx loopback `127.0.0.1:3090` y **Tailscale Serve** (solo tailnet) en `https://vps-wefaber.tail7f613b.ts.net:8446/`, sin dominio público. Health check real y rollback al slot anterior. Guía en [deploy.md](deploy.md).
+- Centrum: embeds de reglas, anuncio de apertura y changelog publicados; mensaje de roles por reacción en `#bienvenida` (rol Avisos) y mapeos `Faku/Jean/Pablo/Lauti/Tiza → Amigo de X` cargados en la base. El rol `Hades` debe quedar por encima de `Avisos` y de los `Amigo de X` en la jerarquía de Discord para que el bot pueda asignarlos.
+- Tests: 31 tests (`packages/core` unitarios/features + `apps/bot` integración con cliente falso) corren dentro de `bun run check`.

@@ -3,23 +3,46 @@ import { GraphQLError } from 'graphql'
 import {
   addActivity,
   addReactionRole,
+  buildTranscriptHtml,
+  cancelScheduledMessage,
+  claimTicket,
+  closeGiveaway,
+  closePoll,
+  closeTicket,
   createCustomCommand,
   createDelegatedRole,
   createEmbedMessage,
+  createGiveaway,
+  createLevelRole,
+  createPoll,
   createReactionRoleGroup,
+  createScheduledMessage,
   createTicketPanel,
+  createTranscript,
+  createTranscriptMarker,
+  createTranscriptReference,
+  createTranscriptShare,
   deleteCustomCommand as dbDeleteCustomCommand,
   deleteDelegatedRole as dbDeleteDelegatedRole,
   deleteEmbedMessage as dbDeleteEmbedMessage,
+  deleteLevelRole,
   deleteReactionRoleGroup as dbDeleteReactionRoleGroup,
   deleteTicketPanel as dbDeleteTicketPanel,
+  deleteTranscriptMarker,
+  deleteTranscriptReference,
   type Db,
   getBotStatus,
   getCustomCommand,
   getCustomCommandById,
   getGuildCounters,
+  getPoll,
   getSettings,
+  getGiveaway,
+  getTicketById,
   getTicketSeries,
+  getTicketSummary,
+  getTranscript,
+  type Giveaway,
   type GuildSettings,
   type GuildSettingsPatch,
   hexToInt,
@@ -27,27 +50,45 @@ import {
   listCustomCommands,
   listDelegatedRoles,
   listEmbedMessages,
+  listEventLogs,
+  listGiveaways,
+  listLevelRoles,
+  listMemberLevels,
   listModCases,
+  listPolls,
   listReactionRoleGroups,
   listReactionRoles,
+  listScheduledMessages,
+  listTicketMessages,
   listTicketPanels,
   listTickets,
+  listTranscriptMarkers,
+  listTranscriptReferences,
+  listTranscriptShares,
   listTranscripts,
   listWarnings,
+  type MemberLevel,
   type ModCase,
   normalizeCommandName,
   normalizeEmojiKey,
+  previewAutoMod as runAutoModPreview,
   type ReactionRole,
   type ReactionRoleGroup,
+  type ScheduledMessage,
+  searchTickets as searchTicketsDb,
   type Session,
   type Ticket,
   type TicketPanel,
+  transferTicket as dbTransferTicket,
   type Transcript,
+  transcriptFileName,
   updateSettings,
   updateCustomCommand as dbUpdateCustomCommand,
   type Warning,
   ValidationError,
   parseEmbedInput,
+  pickGiveawayWinners,
+  saveTicketMessages,
 } from '@hades/core'
 import type {
   AutoModRule,
@@ -149,6 +190,18 @@ function optionalText(
   return text
 }
 
+function parseIsoDate(
+  value: string,
+  label: string,
+  options: { future?: boolean } = {},
+): string {
+  const date = new Date(value)
+  if (Number.isNaN(date.getTime())) fail(`${label} no es una fecha válida.`)
+  if (options.future && date.getTime() < Date.now() - 60_000)
+    fail(`${label} tiene que estar en el futuro.`)
+  return date.toISOString()
+}
+
 function validateColor(value: string, label = 'El color'): string {
   const color = value.trim()
   if (hexToInt(color) === null)
@@ -178,6 +231,24 @@ interface SettingsInputShape {
   ticketDmTranscript?: boolean | null
   automodEnabled?: boolean | null
   automodAlertChannelId?: string | null
+  eventLogsEnabled?: boolean | null
+  welcomeEnabled?: boolean | null
+  welcomeChannelId?: string | null
+  welcomeMessage?: string | null
+  welcomeImageUrl?: string | null
+  welcomeColor?: string | null
+  goodbyeEnabled?: boolean | null
+  goodbyeChannelId?: string | null
+  goodbyeMessage?: string | null
+  goodbyeImageUrl?: string | null
+  goodbyeColor?: string | null
+  autoRoleIds?: string[] | null
+  levelsEnabled?: boolean | null
+  levelsXpMin?: number | null
+  levelsXpMax?: number | null
+  levelsCooldownSeconds?: number | null
+  levelsAnnounceChannelId?: string | null
+  levelsAnnounce?: boolean | null
 }
 
 function buildSettingsPatch(
@@ -190,7 +261,10 @@ function buildSettingsPatch(
       | 'logChannelId'
       | 'ticketCategoryId'
       | 'ticketTranscriptChannelId'
-      | 'automodAlertChannelId',
+      | 'automodAlertChannelId'
+      | 'welcomeChannelId'
+      | 'goodbyeChannelId'
+      | 'levelsAnnounceChannelId',
     label: string,
   ) => {
     const value = optionalId(raw[key], label, demo)
@@ -198,6 +272,9 @@ function buildSettingsPatch(
   }
   setNullableId('logChannelId', 'El canal de registros')
   setNullableId('ticketCategoryId', 'La categoría de tickets')
+  setNullableId('welcomeChannelId', 'El canal de bienvenida')
+  setNullableId('goodbyeChannelId', 'El canal de despedida')
+  setNullableId('levelsAnnounceChannelId', 'El canal de anuncios de nivel')
   if (raw.ticketStaffRoleIds !== undefined) {
     const ids = [
       ...new Set(
@@ -270,8 +347,101 @@ function buildSettingsPatch(
   if (raw.ticketDmTranscript !== undefined && raw.ticketDmTranscript !== null) {
     patch.ticketDmTranscript = Boolean(raw.ticketDmTranscript)
   }
-  if (raw.automodEnabled !== undefined && raw.automodEnabled !== null) {
-    patch.automodEnabled = Boolean(raw.automodEnabled)
+  const boolKeys: (keyof SettingsInputShape & keyof GuildSettingsPatch)[] = [
+    'automodEnabled',
+    'eventLogsEnabled',
+    'welcomeEnabled',
+    'goodbyeEnabled',
+    'levelsEnabled',
+    'levelsAnnounce',
+  ]
+  for (const key of boolKeys) {
+    const value = raw[key]
+    if (value !== undefined && value !== null) {
+      ;(patch as Record<string, unknown>)[key] = Boolean(value)
+    }
+  }
+  const requiredKeys: [
+    keyof SettingsInputShape & keyof GuildSettingsPatch,
+    string,
+    number,
+  ][] = [
+    ['welcomeMessage', 'El mensaje de bienvenida', 2000],
+    ['goodbyeMessage', 'El mensaje de despedida', 2000],
+  ]
+  for (const [key, label, max] of requiredKeys) {
+    const value = raw[key]
+    if (value === undefined) continue
+    ;(patch as Record<string, unknown>)[key] = requiredText(
+      String(value ?? ''),
+      label,
+      max,
+    )
+  }
+  const optionalKeys: [
+    keyof SettingsInputShape & keyof GuildSettingsPatch,
+    string,
+    number,
+  ][] = [
+    ['welcomeImageUrl', 'La imagen de bienvenida', 500],
+    ['goodbyeImageUrl', 'La imagen de despedida', 500],
+  ]
+  for (const [key, label, max] of optionalKeys) {
+    const value = raw[key]
+    if (value === undefined) continue
+    const text = optionalText(value as string | null | undefined, label, max)
+    ;(patch as Record<string, unknown>)[key] = text
+  }
+  if (raw.welcomeColor !== undefined) {
+    patch.welcomeColor = validateColor(
+      String(raw.welcomeColor ?? ''),
+      'El color de bienvenida',
+    )
+  }
+  if (raw.goodbyeColor !== undefined) {
+    patch.goodbyeColor = validateColor(
+      String(raw.goodbyeColor ?? ''),
+      'El color de despedida',
+    )
+  }
+  if (raw.autoRoleIds !== undefined) {
+    const ids = [
+      ...new Set(
+        (raw.autoRoleIds ?? []).map((id) =>
+          assertId(String(id), 'Un autorol', demo),
+        ),
+      ),
+    ]
+    if (ids.length > 25) fail('Podés elegir hasta 25 autoroles.')
+    patch.autoRoleIds = ids
+  }
+  if (raw.levelsXpMin !== undefined && raw.levelsXpMin !== null) {
+    const value = Number(raw.levelsXpMin)
+    if (!Number.isInteger(value) || value < 0 || value > 1000)
+      fail('El XP mínimo debe estar entre 0 y 1000.')
+    patch.levelsXpMin = value
+  }
+  if (raw.levelsXpMax !== undefined && raw.levelsXpMax !== null) {
+    const value = Number(raw.levelsXpMax)
+    if (!Number.isInteger(value) || value < 0 || value > 1000)
+      fail('El XP máximo debe estar entre 0 y 1000.')
+    patch.levelsXpMax = value
+  }
+  if (
+    raw.levelsCooldownSeconds !== undefined &&
+    raw.levelsCooldownSeconds !== null
+  ) {
+    const value = Number(raw.levelsCooldownSeconds)
+    if (!Number.isInteger(value) || value < 0 || value > 86_400)
+      fail('El tiempo entre XP debe estar entre 0 y 86400 segundos.')
+    patch.levelsCooldownSeconds = value
+  }
+  if (
+    patch.levelsXpMin !== undefined &&
+    patch.levelsXpMax !== undefined &&
+    patch.levelsXpMax < patch.levelsXpMin
+  ) {
+    fail('El XP máximo no puede ser menor que el XP mínimo.')
   }
   return patch
 }
@@ -282,7 +452,7 @@ function parseAutoModInput(
 ): AutoModRuleInput {
   const name = requiredText(raw.name ?? '', 'El nombre de la regla', 100)
   const triggerType = Number(raw.triggerType)
-  if (![1, 3, 4, 5].includes(triggerType))
+  if (![1, 3, 4, 5, 6].includes(triggerType))
     fail('El tipo de disparador de AutoMod no es válido.')
   const keywords = (raw.keywordFilter ?? [])
     .map((word) => String(word).trim())
@@ -394,6 +564,29 @@ const GuildSettingsType = builder
       automodAlertChannelId: t.exposeString('automodAlertChannelId', {
         nullable: true,
       }),
+      eventLogsEnabled: t.exposeBoolean('eventLogsEnabled'),
+      welcomeEnabled: t.exposeBoolean('welcomeEnabled'),
+      welcomeChannelId: t.exposeString('welcomeChannelId', { nullable: true }),
+      welcomeMessage: t.exposeString('welcomeMessage'),
+      welcomeImageUrl: t.exposeString('welcomeImageUrl', { nullable: true }),
+      welcomeColor: t.exposeString('welcomeColor'),
+      goodbyeEnabled: t.exposeBoolean('goodbyeEnabled'),
+      goodbyeChannelId: t.exposeString('goodbyeChannelId', { nullable: true }),
+      goodbyeMessage: t.exposeString('goodbyeMessage'),
+      goodbyeImageUrl: t.exposeString('goodbyeImageUrl', { nullable: true }),
+      goodbyeColor: t.exposeString('goodbyeColor'),
+      autoRoleIds: t.field({
+        type: ['ID'],
+        resolve: (parent) => parent.autoRoleIds,
+      }),
+      levelsEnabled: t.exposeBoolean('levelsEnabled'),
+      levelsXpMin: t.exposeInt('levelsXpMin'),
+      levelsXpMax: t.exposeInt('levelsXpMax'),
+      levelsCooldownSeconds: t.exposeInt('levelsCooldownSeconds'),
+      levelsAnnounceChannelId: t.exposeString('levelsAnnounceChannelId', {
+        nullable: true,
+      }),
+      levelsAnnounce: t.exposeBoolean('levelsAnnounce'),
       updatedAt: t.exposeString('updatedAt'),
     }),
   })
@@ -753,6 +946,24 @@ const GuildSettingsInput = builder.inputType('GuildSettingsInput', {
     ticketDmTranscript: t.boolean({ required: false }),
     automodEnabled: t.boolean({ required: false }),
     automodAlertChannelId: t.id({ required: false }),
+    eventLogsEnabled: t.boolean({ required: false }),
+    welcomeEnabled: t.boolean({ required: false }),
+    welcomeChannelId: t.id({ required: false }),
+    welcomeMessage: t.string({ required: false }),
+    welcomeImageUrl: t.string({ required: false }),
+    welcomeColor: t.string({ required: false }),
+    goodbyeEnabled: t.boolean({ required: false }),
+    goodbyeChannelId: t.id({ required: false }),
+    goodbyeMessage: t.string({ required: false }),
+    goodbyeImageUrl: t.string({ required: false }),
+    goodbyeColor: t.string({ required: false }),
+    autoRoleIds: t.idList({ required: false }),
+    levelsEnabled: t.boolean({ required: false }),
+    levelsXpMin: t.int({ required: false }),
+    levelsXpMax: t.int({ required: false }),
+    levelsCooldownSeconds: t.int({ required: false }),
+    levelsAnnounceChannelId: t.id({ required: false }),
+    levelsAnnounce: t.boolean({ required: false }),
   }),
 })
 
@@ -866,6 +1077,327 @@ const AutoModRuleInputType = builder.inputType('AutoModRuleInput', {
   }),
 })
 
+/* ---------------------------- features: #1 - #8 types ----------------------- */
+
+const CreateScheduledMessageInput = builder.inputType(
+  'CreateScheduledMessageInput',
+  {
+    fields: (t) => ({
+      channelId: t.id({ required: true }),
+      content: t.string({ required: true }),
+      embedTitle: t.string({ required: false }),
+      embedDescription: t.string({ required: false }),
+      embedColor: t.string({ required: false }),
+      sendAt: t.string({ required: true }),
+    }),
+  },
+)
+
+const CreatePollInput = builder.inputType('CreatePollInput', {
+  fields: (t) => ({
+    channelId: t.id({ required: true }),
+    question: t.string({ required: true }),
+    options: t.stringList({ required: true }),
+    allowMultiple: t.boolean({ required: true }),
+    anonymous: t.boolean({ required: true }),
+    endsAt: t.string({ required: false }),
+  }),
+})
+
+const CreateGiveawayInput = builder.inputType('CreateGiveawayInput', {
+  fields: (t) => ({
+    channelId: t.id({ required: true }),
+    prize: t.string({ required: true }),
+    description: t.string({ required: false }),
+    winnersCount: t.int({ required: true }),
+    endsAt: t.string({ required: true }),
+    requiredRoleId: t.id({ required: false }),
+    minLevel: t.int({ required: false }),
+  }),
+})
+
+const TicketSummaryType = builder
+  .objectRef<ReturnType<typeof getTicketSummary>>('TicketSummary')
+  .implement({
+    fields: (t) => ({
+      total: t.exposeInt('total'),
+      open: t.exposeInt('open'),
+      claimed: t.exposeInt('claimed'),
+      closed: t.exposeInt('closed'),
+      active: t.exposeInt('active'),
+      last7Days: t.exposeInt('last7Days'),
+      avgClaimMinutes: t.float({
+        nullable: true,
+        resolve: (parent) => parent.avgClaimMinutes,
+      }),
+    }),
+  })
+
+const TicketSearchResultType = builder
+  .objectRef<ReturnType<typeof searchTicketsDb>[number]>('TicketSearchResult')
+  .implement({
+    fields: (t) => ({
+      ticket: t.field({ type: TicketType, resolve: (parent) => parent.ticket }),
+      score: t.exposeFloat('score'),
+      snippet: t.exposeString('snippet'),
+    }),
+  })
+
+const TranscriptAttachmentType = builder
+  .objectRef<{ url: string; name: string }>('TranscriptAttachment')
+  .implement({
+    fields: (t) => ({
+      url: t.exposeString('url'),
+      name: t.exposeString('name'),
+    }),
+  })
+
+const TranscriptEmbedType = builder
+  .objectRef<{
+    title?: string
+    description?: string
+    fields?: { name: string; value: string }[]
+  }>('TranscriptEmbed')
+  .implement({
+    fields: (t) => ({
+      title: t.exposeString('title', { nullable: true }),
+      description: t.exposeString('description', { nullable: true }),
+    }),
+  })
+
+const TranscriptMessageType = builder
+  .objectRef<{
+    authorId: string
+    authorTag: string
+    authorAvatarUrl?: string | null
+    bot?: boolean
+    content: string
+    timestamp: string
+    attachments: { url: string; name: string }[]
+    embeds: { title?: string; description?: string }[]
+  }>('TranscriptMessage')
+  .implement({
+    fields: (t) => ({
+      authorId: t.exposeID('authorId'),
+      authorTag: t.exposeString('authorTag'),
+      authorAvatarUrl: t.exposeString('authorAvatarUrl', { nullable: true }),
+      bot: t.boolean({
+        nullable: true,
+        resolve: (parent) => Boolean(parent.bot),
+      }),
+      content: t.exposeString('content'),
+      timestamp: t.exposeString('timestamp'),
+      attachments: t.field({
+        type: [TranscriptAttachmentType],
+        resolve: (parent) => parent.attachments,
+      }),
+      embeds: t.field({
+        type: [TranscriptEmbedType],
+        resolve: (parent) => parent.embeds,
+      }),
+    }),
+  })
+
+const TranscriptMarkerType = builder
+  .objectRef<ReturnType<typeof listTranscriptMarkers>[number]>(
+    'TranscriptMarker',
+  )
+  .implement({
+    fields: (t) => ({
+      id: t.field({ type: 'ID', resolve: (parent) => String(parent.id) }),
+      messageIndex: t.exposeInt('messageIndex'),
+      label: t.exposeString('label'),
+      note: t.exposeString('note', { nullable: true }),
+      createdByTag: t.exposeString('createdByTag', { nullable: true }),
+      createdAt: t.exposeString('createdAt'),
+    }),
+  })
+
+const TranscriptReferenceType = builder
+  .objectRef<ReturnType<typeof listTranscriptReferences>[number]>(
+    'TranscriptReference',
+  )
+  .implement({
+    fields: (t) => ({
+      id: t.field({ type: 'ID', resolve: (parent) => String(parent.id) }),
+      targetTicketNumber: t.exposeInt('targetTicketNumber'),
+      note: t.exposeString('note', { nullable: true }),
+      createdByTag: t.exposeString('createdByTag', { nullable: true }),
+      createdAt: t.exposeString('createdAt'),
+    }),
+  })
+
+const TranscriptShareType = builder
+  .objectRef<ReturnType<typeof listTranscriptShares>[number]>('TranscriptShare')
+  .implement({
+    fields: (t) => ({
+      token: t.exposeString('token'),
+      createdByTag: t.exposeString('createdByTag', { nullable: true }),
+      createdAt: t.exposeString('createdAt'),
+      expiresAt: t.exposeString('expiresAt'),
+      url: t.exposeString('url'),
+    }),
+  })
+
+const TranscriptDetailType = builder
+  .objectRef<{
+    transcript: Omit<Transcript, 'html'>
+    messages: ReturnType<typeof listTicketMessages>
+    markers: ReturnType<typeof listTranscriptMarkers>
+    references: ReturnType<typeof listTranscriptReferences>
+    shares: ReturnType<typeof listTranscriptShares>
+  }>('TranscriptDetail')
+  .implement({
+    fields: (t) => ({
+      transcript: t.field({
+        type: TranscriptType,
+        resolve: (parent) => parent.transcript,
+      }),
+      messages: t.field({
+        type: [TranscriptMessageType],
+        resolve: (parent) => parent.messages,
+      }),
+      markers: t.field({
+        type: [TranscriptMarkerType],
+        resolve: (parent) => parent.markers,
+      }),
+      references: t.field({
+        type: [TranscriptReferenceType],
+        resolve: (parent) => parent.references,
+      }),
+      shares: t.field({
+        type: [TranscriptShareType],
+        resolve: (parent) => parent.shares,
+      }),
+    }),
+  })
+
+const EventLogType = builder
+  .objectRef<ReturnType<typeof listEventLogs>[number]>('EventLog')
+  .implement({
+    fields: (t) => ({
+      id: t.field({ type: 'ID', resolve: (parent) => String(parent.id) }),
+      type: t.exposeString('type'),
+      actorId: t.exposeString('actorId', { nullable: true }),
+      actorTag: t.exposeString('actorTag', { nullable: true }),
+      targetId: t.exposeString('targetId', { nullable: true }),
+      targetTag: t.exposeString('targetTag', { nullable: true }),
+      channelId: t.exposeString('channelId', { nullable: true }),
+      summary: t.exposeString('summary'),
+      details: t.exposeString('details', { nullable: true }),
+      createdAt: t.exposeString('createdAt'),
+    }),
+  })
+
+const MemberLevelType = builder
+  .objectRef<MemberLevel>('MemberLevel')
+  .implement({
+    fields: (t) => ({
+      guildId: t.exposeID('guildId'),
+      userId: t.exposeID('userId'),
+      userTag: t.exposeString('userTag'),
+      xp: t.exposeInt('xp'),
+      level: t.exposeInt('level'),
+      messageCount: t.exposeInt('messageCount'),
+      lastXpAt: t.exposeString('lastXpAt', { nullable: true }),
+      updatedAt: t.exposeString('updatedAt'),
+    }),
+  })
+
+const LevelRoleType = builder
+  .objectRef<ReturnType<typeof listLevelRoles>[number]>('LevelRole')
+  .implement({
+    fields: (t) => ({
+      id: t.field({ type: 'ID', resolve: (parent) => String(parent.id) }),
+      level: t.exposeInt('level'),
+      roleId: t.exposeID('roleId'),
+      createdAt: t.exposeString('createdAt'),
+    }),
+  })
+
+const ScheduledMessageType = builder
+  .objectRef<ScheduledMessage>('ScheduledMessage')
+  .implement({
+    fields: (t) => ({
+      id: t.field({ type: 'ID', resolve: (parent) => String(parent.id) }),
+      channelId: t.exposeID('channelId'),
+      content: t.exposeString('content'),
+      embedTitle: t.exposeString('embedTitle', { nullable: true }),
+      embedDescription: t.exposeString('embedDescription', { nullable: true }),
+      embedColor: t.exposeString('embedColor', { nullable: true }),
+      sendAt: t.exposeString('sendAt'),
+      createdByTag: t.exposeString('createdByTag', { nullable: true }),
+      status: t.exposeString('status'),
+      sentAt: t.exposeString('sentAt', { nullable: true }),
+      createdAt: t.exposeString('createdAt'),
+    }),
+  })
+
+const PollOptionResultType = builder
+  .objectRef<{ index: number; label: string; votes: number }>(
+    'PollOptionResult',
+  )
+  .implement({
+    fields: (t) => ({
+      index: t.exposeInt('index'),
+      label: t.exposeString('label'),
+      votes: t.exposeInt('votes'),
+    }),
+  })
+
+const PollType = builder
+  .objectRef<NonNullable<ReturnType<typeof getPoll>>>('Poll')
+  .implement({
+    fields: (t) => ({
+      id: t.field({ type: 'ID', resolve: (parent) => String(parent.id) }),
+      channelId: t.exposeID('channelId'),
+      messageId: t.exposeString('messageId', { nullable: true }),
+      question: t.exposeString('question'),
+      options: t.exposeStringList('options'),
+      allowMultiple: t.exposeBoolean('allowMultiple'),
+      anonymous: t.exposeBoolean('anonymous'),
+      status: t.exposeString('status'),
+      createdByTag: t.exposeString('createdByTag', { nullable: true }),
+      createdAt: t.exposeString('createdAt'),
+      endsAt: t.exposeString('endsAt', { nullable: true }),
+      results: t.field({
+        type: [PollOptionResultType],
+        resolve: (parent) => parent.results,
+      }),
+      totalVotes: t.exposeInt('totalVotes'),
+    }),
+  })
+
+const GiveawayType = builder.objectRef<Giveaway>('Giveaway').implement({
+  fields: (t) => ({
+    id: t.field({ type: 'ID', resolve: (parent) => String(parent.id) }),
+    channelId: t.exposeID('channelId'),
+    messageId: t.exposeString('messageId', { nullable: true }),
+    prize: t.exposeString('prize'),
+    description: t.exposeString('description', { nullable: true }),
+    winnersCount: t.exposeInt('winnersCount'),
+    endsAt: t.exposeString('endsAt'),
+    requiredRoleId: t.exposeString('requiredRoleId', { nullable: true }),
+    minLevel: t.exposeInt('minLevel', { nullable: true }),
+    status: t.exposeString('status'),
+    createdByTag: t.exposeString('createdByTag', { nullable: true }),
+    createdAt: t.exposeString('createdAt'),
+    endedAt: t.exposeString('endedAt', { nullable: true }),
+    winnerIds: t.exposeIDList('winnerIds'),
+    entries: t.exposeInt('entries'),
+  }),
+})
+
+const AutoModPreviewType = builder
+  .objectRef<ReturnType<typeof runAutoModPreview>>('AutoModPreview')
+  .implement({
+    fields: (t) => ({
+      matched: t.exposeBoolean('matched'),
+      matches: t.exposeStringList('matches'),
+      reason: t.exposeString('reason'),
+    }),
+  })
+
 /* --------------------------------- queries ---------------------------------- */
 
 builder.queryType({
@@ -886,6 +1418,123 @@ builder.queryType({
           const { guildId } = requireGuild(ctx, String(args.guildId))
           return ctx.discord.getResources(guildId)
         }),
+    }),
+    ticketSummary: t.field({
+      type: TicketSummaryType,
+      args: { guildId: t.arg.id({ required: true }) },
+      resolve: (_root, args, ctx) => {
+        const { guildId } = requireGuild(ctx, String(args.guildId))
+        return getTicketSummary(ctx.db, guildId)
+      },
+    }),
+    searchTickets: t.field({
+      type: [TicketSearchResultType],
+      args: {
+        guildId: t.arg.id({ required: true }),
+        query: t.arg.string({ required: true }),
+      },
+      resolve: (_root, args, ctx) => {
+        const { guildId } = requireGuild(ctx, String(args.guildId))
+        const query = String(args.query ?? '').slice(0, 200)
+        return searchTicketsDb(ctx.db, guildId, query, 25)
+      },
+    }),
+    ticketMessages: t.field({
+      type: [TranscriptMessageType],
+      args: {
+        guildId: t.arg.id({ required: true }),
+        ticketId: t.arg.id({ required: true }),
+      },
+      resolve: (_root, args, ctx) => {
+        const { guildId } = requireGuild(ctx, String(args.guildId))
+        const ticket = getTicketById(ctx.db, Number(args.ticketId))
+        if (!ticket || ticket.guildId !== guildId) return []
+        return listTicketMessages(ctx.db, ticket.id)
+      },
+    }),
+    transcriptDetail: t.field({
+      type: TranscriptDetailType,
+      args: {
+        guildId: t.arg.id({ required: true }),
+        transcriptId: t.arg.id({ required: true }),
+      },
+      resolve: (_root, args, ctx) => {
+        const { guildId } = requireGuild(ctx, String(args.guildId))
+        const found = getTranscript(ctx.db, guildId, String(args.transcriptId))
+        if (!found) fail('La transcripción no existe.')
+        const { html: _html, ...transcript } = found
+        return {
+          transcript,
+          messages: listTicketMessages(ctx.db, transcript.ticketId),
+          markers: listTranscriptMarkers(ctx.db, guildId, transcript.id),
+          references: listTranscriptReferences(ctx.db, guildId, transcript.id),
+          shares: listTranscriptShares(ctx.db, guildId, transcript.id),
+        }
+      },
+    }),
+    eventLogs: t.field({
+      type: [EventLogType],
+      args: {
+        guildId: t.arg.id({ required: true }),
+        type: t.arg.string({ required: false }),
+        query: t.arg.string({ required: false }),
+        from: t.arg.string({ required: false }),
+        to: t.arg.string({ required: false }),
+        limit: t.arg.int({ required: false }),
+      },
+      resolve: (_root, args, ctx) => {
+        const { guildId } = requireGuild(ctx, String(args.guildId))
+        return listEventLogs(ctx.db, guildId, {
+          type: args.type ?? null,
+          query: args.query ?? null,
+          from: args.from ?? null,
+          to: args.to ?? null,
+          limit: args.limit ?? 100,
+        })
+      },
+    }),
+    memberLevels: t.field({
+      type: [MemberLevelType],
+      args: {
+        guildId: t.arg.id({ required: true }),
+        limit: t.arg.int({ required: false }),
+      },
+      resolve: (_root, args, ctx) => {
+        const { guildId } = requireGuild(ctx, String(args.guildId))
+        return listMemberLevels(ctx.db, guildId, args.limit ?? 100)
+      },
+    }),
+    levelRoles: t.field({
+      type: [LevelRoleType],
+      args: { guildId: t.arg.id({ required: true }) },
+      resolve: (_root, args, ctx) => {
+        const { guildId } = requireGuild(ctx, String(args.guildId))
+        return listLevelRoles(ctx.db, guildId)
+      },
+    }),
+    scheduledMessages: t.field({
+      type: [ScheduledMessageType],
+      args: { guildId: t.arg.id({ required: true }) },
+      resolve: (_root, args, ctx) => {
+        const { guildId } = requireGuild(ctx, String(args.guildId))
+        return listScheduledMessages(ctx.db, guildId)
+      },
+    }),
+    polls: t.field({
+      type: [PollType],
+      args: { guildId: t.arg.id({ required: true }) },
+      resolve: (_root, args, ctx) => {
+        const { guildId } = requireGuild(ctx, String(args.guildId))
+        return listPolls(ctx.db, guildId)
+      },
+    }),
+    giveaways: t.field({
+      type: [GiveawayType],
+      args: { guildId: t.arg.id({ required: true }) },
+      resolve: (_root, args, ctx) => {
+        const { guildId } = requireGuild(ctx, String(args.guildId))
+        return listGiveaways(ctx.db, guildId)
+      },
     }),
     ticketPanels: t.field({
       type: [TicketPanelType],
@@ -1563,6 +2212,595 @@ builder.mutationType({
           })
           return true
         }),
+    }),
+
+    claimTicket: t.field({
+      type: TicketType,
+      args: {
+        guildId: t.arg.id({ required: true }),
+        ticketId: t.arg.id({ required: true }),
+      },
+      resolve: (_root, args, ctx) =>
+        guard(async () => {
+          const { session, guildId } = requireGuild(ctx, String(args.guildId))
+          const ticket = getTicketById(ctx.db, Number(args.ticketId))
+          if (!ticket || ticket.guildId !== guildId)
+            fail('El ticket no existe.')
+          if (ticket.status === 'closed') fail('El ticket ya está cerrado.')
+          const updated = claimTicket(
+            ctx.db,
+            ticket.id,
+            session.userId,
+            session.username,
+          )
+          await ctx.discord
+            .sendMessage(ticket.channelId, {
+              content: `🔒 Ticket reclamado por ${session.username} desde el panel.`,
+            })
+            .catch((error: unknown) => {
+              console.warn('[api] No se pudo avisar el reclamo:', error)
+            })
+          addActivity(ctx.db, {
+            guildId,
+            type: 'ticket_claimed',
+            actorId: session.userId,
+            actorTag: session.username,
+            summary: `Ticket #${String(ticket.number).padStart(4, '0')} reclamado desde el panel`,
+          })
+          return updated ?? ticket
+        }),
+    }),
+
+    closeTicket: t.field({
+      type: TicketType,
+      args: {
+        guildId: t.arg.id({ required: true }),
+        ticketId: t.arg.id({ required: true }),
+      },
+      resolve: (_root, args, ctx) =>
+        guard(async () => {
+          const { session, guildId } = requireGuild(ctx, String(args.guildId))
+          const ticket = getTicketById(ctx.db, Number(args.ticketId))
+          if (!ticket || ticket.guildId !== guildId)
+            fail('El ticket no existe.')
+          if (ticket.status === 'closed') return ticket
+          const closedAt = new Date().toISOString()
+          const settings = getSettings(ctx.db, guildId)
+          let messages: Awaited<
+            ReturnType<DiscordService['getChannelMessages']>
+          > = []
+          try {
+            messages = await ctx.discord.getChannelMessages(
+              ticket.channelId,
+              100,
+            )
+          } catch (error) {
+            console.warn('[api] No se pudieron leer los mensajes:', error)
+          }
+          saveTicketMessages(ctx.db, guildId, ticket.id, messages)
+          const guildName =
+            session.guilds.find((guild) => guild.id === guildId)?.name ??
+            guildId
+          const html = buildTranscriptHtml({
+            ticket,
+            guildName,
+            closedByTag: session.username,
+            closedAt,
+            messages,
+          })
+          createTranscript(ctx.db, {
+            ticketId: ticket.id,
+            guildId,
+            channelId: ticket.channelId,
+            ticketNumber: ticket.number,
+            subject: ticket.subject,
+            fileName: transcriptFileName(ticket.number, ticket.userTag),
+            html,
+          })
+          closeTicket(
+            ctx.db,
+            ticket.id,
+            session.userId,
+            session.username,
+            closedAt,
+          )
+          try {
+            await ctx.discord.deleteChannel(ticket.channelId)
+          } catch (error) {
+            console.warn(
+              '[api] No se pudo eliminar el canal del ticket:',
+              error,
+            )
+          }
+          addActivity(ctx.db, {
+            guildId,
+            type: 'ticket_closed',
+            actorId: session.userId,
+            actorTag: session.username,
+            summary: `Ticket #${String(ticket.number).padStart(4, '0')} cerrado desde el panel (${messages.length} mensajes, prefijo ${settings.ticketPrefix})`,
+          })
+          return getTicketById(ctx.db, ticket.id) ?? ticket
+        }),
+    }),
+
+    transferTicket: t.field({
+      type: TicketType,
+      args: {
+        guildId: t.arg.id({ required: true }),
+        ticketId: t.arg.id({ required: true }),
+        toUserId: t.arg.id({ required: true }),
+      },
+      resolve: (_root, args, ctx) =>
+        guard(async () => {
+          const { session, guildId } = requireGuild(ctx, String(args.guildId))
+          const ticket = getTicketById(ctx.db, Number(args.ticketId))
+          if (!ticket || ticket.guildId !== guildId)
+            fail('El ticket no existe.')
+          if (ticket.status === 'closed') fail('El ticket ya está cerrado.')
+          const toId = assertId(
+            String(args.toUserId),
+            'El usuario destino',
+            session.demo,
+          )
+          const updated = dbTransferTicket(ctx.db, ticket.id, toId, toId)
+          await ctx.discord
+            .sendMessage(ticket.channelId, {
+              content: `➡️ Ticket derivado a <@${toId}> por ${session.username} desde el panel.`,
+            })
+            .catch((error: unknown) => {
+              console.warn('[api] No se pudo avisar la derivación:', error)
+            })
+          addActivity(ctx.db, {
+            guildId,
+            type: 'ticket_transferred',
+            actorId: session.userId,
+            actorTag: session.username,
+            summary: `Ticket #${String(ticket.number).padStart(4, '0')} derivado a ${toId}`,
+          })
+          return updated ?? ticket
+        }),
+    }),
+
+    addTranscriptMarker: t.field({
+      type: TranscriptMarkerType,
+      args: {
+        guildId: t.arg.id({ required: true }),
+        transcriptId: t.arg.id({ required: true }),
+        messageIndex: t.arg.int({ required: true }),
+        label: t.arg.string({ required: true }),
+        note: t.arg.string({ required: false }),
+      },
+      resolve: (_root, args, ctx) =>
+        guard(() => {
+          const { session, guildId } = requireGuild(ctx, String(args.guildId))
+          const transcript = getTranscript(
+            ctx.db,
+            guildId,
+            String(args.transcriptId),
+          )
+          if (!transcript) fail('La transcripción no existe.')
+          const label = requiredText(
+            String(args.label ?? ''),
+            'La etiqueta',
+            120,
+          )
+          const note = optionalText(args.note, 'La nota', 500) ?? null
+          if (Number(args.messageIndex) < 0)
+            fail('El índice del mensaje no es válido.')
+          return createTranscriptMarker(ctx.db, {
+            guildId,
+            transcriptId: transcript.id,
+            messageIndex: Number(args.messageIndex),
+            label,
+            note,
+            createdByTag: session.username,
+          })
+        }),
+    }),
+
+    deleteTranscriptMarker: t.field({
+      type: 'Boolean',
+      args: {
+        guildId: t.arg.id({ required: true }),
+        id: t.arg.id({ required: true }),
+      },
+      resolve: (_root, args, ctx) => {
+        const { guildId } = requireGuild(ctx, String(args.guildId))
+        return deleteTranscriptMarker(ctx.db, guildId, Number(args.id))
+      },
+    }),
+
+    addTranscriptReference: t.field({
+      type: TranscriptReferenceType,
+      args: {
+        guildId: t.arg.id({ required: true }),
+        transcriptId: t.arg.id({ required: true }),
+        targetTicketNumber: t.arg.int({ required: true }),
+        note: t.arg.string({ required: false }),
+      },
+      resolve: (_root, args, ctx) =>
+        guard(() => {
+          const { session, guildId } = requireGuild(ctx, String(args.guildId))
+          const transcript = getTranscript(
+            ctx.db,
+            guildId,
+            String(args.transcriptId),
+          )
+          if (!transcript) fail('La transcripción no existe.')
+          const target = Number(args.targetTicketNumber)
+          if (!Number.isInteger(target) || target < 1)
+            fail('El número de ticket no es válido.')
+          return createTranscriptReference(ctx.db, {
+            guildId,
+            transcriptId: transcript.id,
+            targetTicketNumber: target,
+            note: optionalText(args.note, 'La nota', 500) ?? null,
+            createdByTag: session.username,
+          })
+        }),
+    }),
+
+    deleteTranscriptReference: t.field({
+      type: 'Boolean',
+      args: {
+        guildId: t.arg.id({ required: true }),
+        id: t.arg.id({ required: true }),
+      },
+      resolve: (_root, args, ctx) => {
+        const { guildId } = requireGuild(ctx, String(args.guildId))
+        return deleteTranscriptReference(ctx.db, guildId, Number(args.id))
+      },
+    }),
+
+    createTranscriptShare: t.field({
+      type: TranscriptShareType,
+      args: {
+        guildId: t.arg.id({ required: true }),
+        transcriptId: t.arg.id({ required: true }),
+        days: t.arg.int({ required: false }),
+      },
+      resolve: (_root, args, ctx) =>
+        guard(() => {
+          const { session, guildId } = requireGuild(ctx, String(args.guildId))
+          const transcript = getTranscript(
+            ctx.db,
+            guildId,
+            String(args.transcriptId),
+          )
+          if (!transcript) fail('La transcripción no existe.')
+          return createTranscriptShare(ctx.db, {
+            guildId,
+            transcriptId: transcript.id,
+            createdByTag: session.username,
+            days: args.days ?? 7,
+          })
+        }),
+    }),
+
+    addLevelRole: t.field({
+      type: LevelRoleType,
+      args: {
+        guildId: t.arg.id({ required: true }),
+        level: t.arg.int({ required: true }),
+        roleId: t.arg.id({ required: true }),
+      },
+      resolve: (_root, args, ctx) =>
+        guard(() => {
+          const { session, guildId } = requireGuild(ctx, String(args.guildId))
+          const level = Number(args.level)
+          if (!Number.isInteger(level) || level < 1 || level > 1000)
+            fail('El nivel debe estar entre 1 y 1000.')
+          const roleId = assertId(String(args.roleId), 'El rol', session.demo)
+          const created = createLevelRole(ctx.db, { guildId, level, roleId })
+          addActivity(ctx.db, {
+            guildId,
+            type: 'level_role_created',
+            actorId: session.userId,
+            actorTag: session.username,
+            summary: `Rol por nivel ${level} agregado`,
+          })
+          return created
+        }),
+    }),
+
+    deleteLevelRole: t.field({
+      type: 'Boolean',
+      args: {
+        guildId: t.arg.id({ required: true }),
+        id: t.arg.id({ required: true }),
+      },
+      resolve: (_root, args, ctx) => {
+        const { guildId } = requireGuild(ctx, String(args.guildId))
+        return deleteLevelRole(ctx.db, guildId, Number(args.id))
+      },
+    }),
+
+    createScheduledMessage: t.field({
+      type: ScheduledMessageType,
+      args: {
+        guildId: t.arg.id({ required: true }),
+        input: t.arg({ type: CreateScheduledMessageInput, required: true }),
+      },
+      resolve: (_root, args, ctx) =>
+        guard(() => {
+          const { session, guildId } = requireGuild(ctx, String(args.guildId))
+          const input = args.input
+          const channelId = assertId(
+            String(input.channelId),
+            'El canal',
+            session.demo,
+          )
+          const content = requiredText(
+            String(input.content ?? ''),
+            'El mensaje',
+            2000,
+          )
+          const embedTitle =
+            optionalText(input.embedTitle, 'El título del embed', 256) ?? null
+          const embedDescription =
+            optionalText(
+              input.embedDescription,
+              'La descripción del embed',
+              4000,
+            ) ?? null
+          const rawColor = input.embedColor?.trim()
+          const embedColor = rawColor
+            ? validateColor(rawColor, 'El color del embed')
+            : null
+          if (embedTitle || embedDescription) {
+            if (embedDescription && embedDescription.length > 4000) {
+              fail('La descripción del embed no puede superar 4000 caracteres.')
+            }
+          }
+          const sendAt = parseIsoDate(
+            String(input.sendAt ?? ''),
+            'La fecha de envío',
+            { future: true },
+          )
+          const created = createScheduledMessage(ctx.db, {
+            guildId,
+            channelId,
+            content,
+            embedTitle,
+            embedDescription,
+            embedColor,
+            sendAt,
+            createdBy: session.userId,
+            createdByTag: session.username,
+          })
+          addActivity(ctx.db, {
+            guildId,
+            type: 'scheduled_created',
+            actorId: session.userId,
+            actorTag: session.username,
+            summary: `Mensaje programado para <#${channelId}>`,
+          })
+          return created
+        }),
+    }),
+
+    cancelScheduledMessage: t.field({
+      type: ScheduledMessageType,
+      args: {
+        guildId: t.arg.id({ required: true }),
+        id: t.arg.id({ required: true }),
+      },
+      resolve: (_root, args, ctx) =>
+        guard(() => {
+          const { guildId } = requireGuild(ctx, String(args.guildId))
+          const cancelled = cancelScheduledMessage(
+            ctx.db,
+            guildId,
+            Number(args.id),
+          )
+          if (!cancelled) fail('El mensaje programado no existe.')
+          return cancelled
+        }),
+    }),
+
+    createPoll: t.field({
+      type: PollType,
+      args: {
+        guildId: t.arg.id({ required: true }),
+        input: t.arg({ type: CreatePollInput, required: true }),
+      },
+      resolve: (_root, args, ctx) =>
+        guard(() => {
+          const { session, guildId } = requireGuild(ctx, String(args.guildId))
+          const input = args.input
+          const channelId = assertId(
+            String(input.channelId),
+            'El canal',
+            session.demo,
+          )
+          const question = requiredText(
+            String(input.question ?? ''),
+            'La pregunta',
+            300,
+          )
+          const options = (input.options ?? [])
+            .map((option) => String(option).trim())
+            .filter(Boolean)
+            .map((option, index) => {
+              if (option.length > 80)
+                fail(`La opción ${index + 1} no puede superar 80 caracteres.`)
+              return option
+            })
+          if (options.length < 2 || options.length > 5)
+            fail('La encuesta necesita entre 2 y 5 opciones.')
+          if (
+            new Set(options.map((option) => option.toLowerCase())).size !==
+            options.length
+          ) {
+            fail('Las opciones no pueden repetirse.')
+          }
+          const endsAt = input.endsAt
+            ? parseIsoDate(String(input.endsAt), 'El cierre', {
+                future: true,
+              })
+            : null
+          const created = createPoll(ctx.db, {
+            guildId,
+            channelId,
+            question,
+            options,
+            allowMultiple: Boolean(input.allowMultiple),
+            anonymous: Boolean(input.anonymous),
+            createdByTag: session.username,
+            endsAt,
+          })
+          addActivity(ctx.db, {
+            guildId,
+            type: 'poll_created',
+            actorId: session.userId,
+            actorTag: session.username,
+            summary: `Encuesta «${question}» publicada en <#${channelId}>`,
+          })
+          return created
+        }),
+    }),
+
+    closePoll: t.field({
+      type: PollType,
+      args: {
+        guildId: t.arg.id({ required: true }),
+        id: t.arg.id({ required: true }),
+      },
+      resolve: (_root, args, ctx) =>
+        guard(() => {
+          const { guildId } = requireGuild(ctx, String(args.guildId))
+          const existing = getPoll(ctx.db, Number(args.id))
+          if (!existing || existing.guildId !== guildId)
+            fail('La encuesta no existe.')
+          return closePoll(ctx.db, existing.id) ?? existing
+        }),
+    }),
+
+    createGiveaway: t.field({
+      type: GiveawayType,
+      args: {
+        guildId: t.arg.id({ required: true }),
+        input: t.arg({ type: CreateGiveawayInput, required: true }),
+      },
+      resolve: (_root, args, ctx) =>
+        guard(() => {
+          const { session, guildId } = requireGuild(ctx, String(args.guildId))
+          const input = args.input
+          const channelId = assertId(
+            String(input.channelId),
+            'El canal',
+            session.demo,
+          )
+          const prize = requiredText(
+            String(input.prize ?? ''),
+            'El premio',
+            200,
+          )
+          const winnersCount = Number(input.winnersCount)
+          if (
+            !Number.isInteger(winnersCount) ||
+            winnersCount < 1 ||
+            winnersCount > 20
+          )
+            fail('La cantidad de ganadores debe estar entre 1 y 20.')
+          const endsAt = parseIsoDate(
+            String(input.endsAt ?? ''),
+            'El cierre del sorteo',
+            { future: true },
+          )
+          const requiredRoleId =
+            optionalId(
+              input.requiredRoleId,
+              'El rol requerido',
+              session.demo,
+            ) ?? null
+          const minLevel =
+            input.minLevel === null || input.minLevel === undefined
+              ? null
+              : Number(input.minLevel)
+          if (
+            minLevel !== null &&
+            (!Number.isInteger(minLevel) || minLevel < 0 || minLevel > 1000)
+          )
+            fail('El nivel mínimo debe estar entre 0 y 1000.')
+          const created = createGiveaway(ctx.db, {
+            guildId,
+            channelId,
+            prize,
+            description:
+              optionalText(input.description, 'La descripción', 1000) ?? null,
+            winnersCount,
+            endsAt,
+            requiredRoleId,
+            minLevel,
+            createdByTag: session.username,
+          })
+          addActivity(ctx.db, {
+            guildId,
+            type: 'giveaway_created',
+            actorId: session.userId,
+            actorTag: session.username,
+            summary: `Sorteo «${prize}» publicado en <#${channelId}>`,
+          })
+          return created
+        }),
+    }),
+
+    endGiveaway: t.field({
+      type: GiveawayType,
+      args: {
+        guildId: t.arg.id({ required: true }),
+        id: t.arg.id({ required: true }),
+        action: t.arg.string({ required: true }),
+      },
+      resolve: (_root, args, ctx) =>
+        guard(() => {
+          const { session, guildId } = requireGuild(ctx, String(args.guildId))
+          const giveaway = getGiveaway(ctx.db, Number(args.id))
+          if (!giveaway || giveaway.guildId !== guildId)
+            fail('El sorteo no existe.')
+          if (giveaway.status !== 'open') fail('El sorteo ya está cerrado.')
+          const action = String(args.action)
+          if (action !== 'end' && action !== 'cancel')
+            fail('La acción del sorteo no es válida.')
+          const winners =
+            action === 'end' ? pickGiveawayWinners(ctx.db, giveaway.id) : []
+          const updated = closeGiveaway(
+            ctx.db,
+            giveaway.id,
+            winners,
+            action === 'end' ? 'ended' : 'cancelled',
+          )
+          addActivity(ctx.db, {
+            guildId,
+            type: 'giveaway_closed',
+            actorId: session.userId,
+            actorTag: session.username,
+            summary:
+              action === 'end'
+                ? `Sorteo «${giveaway.prize}» cerrado con ${winners.length} ganador(es)`
+                : `Sorteo «${giveaway.prize}» cancelado`,
+          })
+          return updated ?? giveaway
+        }),
+    }),
+
+    previewAutoMod: t.field({
+      type: AutoModPreviewType,
+      args: {
+        guildId: t.arg.id({ required: true }),
+        input: t.arg({ type: AutoModRuleInputType, required: true }),
+        text: t.arg.string({ required: true }),
+      },
+      resolve: (_root, args, ctx) => {
+        const { session } = requireGuild(ctx, String(args.guildId))
+        const input = parseAutoModInput(
+          args.input as unknown as AutoModRuleInput,
+          session.demo,
+        )
+        const text = String(args.text ?? '').slice(0, 2000)
+        return runAutoModPreview(input, text)
+      },
     }),
 
     createAutoModRule: t.field({

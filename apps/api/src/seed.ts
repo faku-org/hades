@@ -1,19 +1,35 @@
 import {
   addActivity,
+  addEventLog,
   addModCase,
   addReactionRole,
   addWarning,
   buildTranscriptHtml,
   claimTicket,
+  closeGiveaway,
+  closePoll,
   closeTicket,
   createCustomCommand,
   createEmbedMessage,
+  createGiveaway,
+  createLevelRole,
+  createPoll,
   createReactionRoleGroup,
+  createScheduledMessage,
   createTicket,
   createTranscript,
+  createTranscriptMarker,
+  createTranscriptReference,
+  createTranscriptShare,
   type Db,
   ensureSettings,
+  joinGiveaway,
+  levelForXp,
   normalizeEmbed,
+  saveTicketMessages,
+  setGiveawayMessageId,
+  setPollMessageId,
+  togglePollVote,
   transcriptFileName,
   updateSettings,
 } from '@hades/core'
@@ -42,7 +58,8 @@ function backdate(
     | 'ticket_panels'
     | 'embed_messages'
     | 'reaction_role_groups'
-    | 'reaction_roles',
+    | 'reaction_roles'
+    | 'event_logs',
   id: number | string,
   column: string,
   value: string,
@@ -68,6 +85,22 @@ export function seedDemo(db: Db): string {
     automodAlertChannelId: 'ch-alertas',
     ticketPrefix: 'ticket-',
     ticketMaxOpen: 1,
+    eventLogsEnabled: true,
+    welcomeEnabled: true,
+    welcomeChannelId: 'ch-general',
+    welcomeMessage:
+      '¡Bienvenido/a a {server}, {user}! Ya sos parte de la comunidad.',
+    welcomeColor: '#b7f36b',
+    goodbyeEnabled: true,
+    goodbyeChannelId: 'ch-general',
+    goodbyeMessage: 'Hasta luego, {username}. Te vamos a extrañar.',
+    goodbyeColor: '#ff8585',
+    autoRoleIds: ['role-avisos'],
+    levelsEnabled: true,
+    levelsXpMin: 15,
+    levelsXpMax: 25,
+    levelsCooldownSeconds: 60,
+    levelsAnnounce: true,
   })
 
   /* tickets */
@@ -365,6 +398,365 @@ export function seedDemo(db: Db): string {
   db.query(
     'UPDATE reaction_role_groups SET created_at = ? WHERE guild_id = ? AND message_id = ?',
   ).run(isoDaysAgo(7, 5), guildId, 'demo-roles-1')
+
+  /* -------------------------- #1/#2 mensajes y transcripción ------------------- */
+  saveTicketMessages(db, guildId, t1.id, [
+    {
+      authorId: 'demo-faku',
+      authorTag: 'faku',
+      timestamp: isoDaysAgo(5, 3),
+      content:
+        'Cuando entro al servidor me pide verificar de nuevo y el bot no me deja avanzar.',
+      attachments: [],
+      embeds: [],
+    },
+    {
+      authorId: 'demo-mod',
+      authorTag: 'Moderadores',
+      timestamp: isoDaysAgo(5, 2),
+      content:
+        'Hola Faku, ya estamos revisando tu verificación. ¿Probaste cerrar sesión y volver a entrar?',
+      attachments: [],
+      embeds: [],
+    },
+    {
+      authorId: 'demo-faku',
+      authorTag: 'faku',
+      timestamp: isoDaysAgo(5, 1),
+      content:
+        'Sí, sigue igual. Me aparece el mensaje de cuenta no verificada.',
+      attachments: [],
+      embeds: [],
+    },
+  ])
+  saveTicketMessages(db, guildId, t2.id, [
+    {
+      authorId: 'demo-lu',
+      authorTag: 'lu.uy',
+      timestamp: isoDaysAgo(2, 5),
+      content:
+        'Un usuario me escribió por privado después de una partida con enlaces raros.',
+      attachments: [],
+      embeds: [],
+    },
+    {
+      authorId: 'demo-mod',
+      authorTag: 'Moderadores',
+      timestamp: isoDaysAgo(2, 4),
+      content:
+        'Gracias por el reporte, pasanos captura por acá y lo revisamos.',
+      attachments: [],
+      embeds: [],
+    },
+  ])
+  saveTicketMessages(db, guildId, t3.id, [
+    {
+      authorId: 'demo-sofi',
+      authorTag: 'sofi',
+      timestamp: isoDaysAgo(4, 2),
+      content: '¡Hola! ¿Cómo me anoto para el torneo del sábado?',
+      attachments: [],
+      embeds: [],
+    },
+    {
+      authorId: 'demo-mod',
+      authorTag: 'Moderadores',
+      timestamp: isoDaysAgo(4, 1),
+      content:
+        '¡Hola Sofi! Entrá a #eventos y reaccioná con 🎉 al mensaje del torneo. Te asignamos el rol automáticamente.',
+      attachments: [],
+      embeds: [],
+    },
+    {
+      authorId: 'demo-sofi',
+      authorTag: 'sofi',
+      timestamp: isoDaysAgo(3, 8),
+      content: 'Listo, ya me anoté. ¡Gracias!',
+      attachments: [],
+      embeds: [],
+    },
+  ])
+  saveTicketMessages(db, guildId, t4.id, [
+    {
+      authorId: 'demo-nico',
+      authorTag: 'nico_uy',
+      timestamp: hoursAgo(5),
+      content:
+        'El formulario de postulación me tira un error 500 cuando adjunto el CV en PDF.',
+      attachments: [],
+      embeds: [],
+    },
+  ])
+  createTranscriptMarker(db, {
+    guildId,
+    transcriptId: transcript.id,
+    messageIndex: 1,
+    label: 'Cómo inscribirse',
+    note: 'El staff explica el paso a paso del torneo en #eventos.',
+    createdByTag: 'Moderadores',
+  })
+  createTranscriptReference(db, {
+    guildId,
+    transcriptId: transcript.id,
+    targetTicketNumber: t1.number,
+    note: 'Relacionado con el acceso a canales del servidor.',
+    createdByTag: 'Moderadores',
+  })
+  createTranscriptShare(db, {
+    guildId,
+    transcriptId: transcript.id,
+    createdByTag: 'Moderadores',
+    days: 30,
+  })
+
+  /* --------------------------------- #4 logs --------------------------------- */
+  const logs: [
+    string,
+    string | null,
+    string | null,
+    string | null,
+    string | null,
+    string | null,
+    string,
+    string | null,
+    string,
+  ][] = [
+    [
+      'message_delete',
+      'demo-lu',
+      'lu.uy',
+      null,
+      null,
+      'ch-general',
+      'Mensaje de lu.uy eliminado en #general',
+      'Contenido: compren seguidores baratos 👉 enlace',
+      hoursAgo(2),
+    ],
+    [
+      'message_edit',
+      'demo-nico',
+      'nico_uy',
+      null,
+      null,
+      'ch-general',
+      'Mensaje de nico_uy editado en #general',
+      'Antes: abren hoy · Después: abren mañana a las 18',
+      hoursAgo(3),
+    ],
+    [
+      'member_join',
+      null,
+      null,
+      'demo-sofi',
+      'sofi',
+      null,
+      'sofi entró al servidor',
+      'Cuenta creada hace 5 días',
+      hoursAgo(6),
+    ],
+    [
+      'roles_update',
+      'demo-mod',
+      'Moderadores',
+      'demo-sofi',
+      'sofi',
+      null,
+      'Roles de sofi actualizados',
+      '+ Eventos, − Avisos',
+      hoursAgo(7),
+    ],
+    [
+      'automod',
+      null,
+      'Hades',
+      'demo-raider',
+      'raider_01',
+      'ch-general',
+      'AutoMod bloqueó una invitación de raider_01 (regla: Bloquear invitaciones)',
+      'Contenido: discord.gg/ejemplo',
+      isoDaysAgo(1, 3),
+    ],
+    [
+      'member_leave',
+      null,
+      null,
+      'demo-raider',
+      'raider_01',
+      null,
+      'raider_01 salió del servidor',
+      null,
+      isoDaysAgo(2, 1),
+    ],
+    [
+      'message_delete',
+      'demo-lu',
+      'lu.uy',
+      null,
+      null,
+      'ch-general',
+      'Mensaje de lu.uy eliminado en #general',
+      'Contenido: spam de stickers',
+      isoDaysAgo(3, 2),
+    ],
+    [
+      'message_edit',
+      'demo-faku',
+      'faku',
+      null,
+      null,
+      'ch-reglas',
+      'Mensaje de faku editado en #reglas',
+      'Antes: reglas v1 · Después: reglas v2',
+      isoDaysAgo(4, 6),
+    ],
+  ]
+  for (const [
+    type,
+    actorId,
+    actorTag,
+    targetId,
+    targetTag,
+    channelId,
+    summary,
+    details,
+    at,
+  ] of logs) {
+    const log = addEventLog(db, {
+      guildId,
+      type,
+      actorId,
+      actorTag,
+      targetId,
+      targetTag,
+      channelId,
+      summary,
+      details,
+    })
+    backdate(db, 'event_logs', log.id, 'created_at', at)
+  }
+
+  /* -------------------------------- #5 niveles -------------------------------- */
+  const levelUsers: [string, string, number, number][] = [
+    ['demo-faku', 'faku', 2350, 142],
+    ['demo-lu', 'lu.uy', 1600, 98],
+    ['demo-sofi', 'sofi', 900, 61],
+    ['demo-nico', 'nico_uy', 480, 44],
+    ['demo-mod', 'Moderadores', 120, 12],
+    ['demo-raider', 'raider_01', 25, 3],
+  ]
+  for (const [userId, tag, xp, messages] of levelUsers) {
+    db.query(
+      `INSERT OR REPLACE INTO member_levels
+        (guild_id, user_id, user_tag, xp, level, message_count, last_xp_at, updated_at)
+       VALUES (?, ?, ?, ?, ?, ?, ?, ?)`,
+    ).run(
+      guildId,
+      userId,
+      tag,
+      xp,
+      levelForXp(xp),
+      messages,
+      hoursAgo(1),
+      hoursAgo(1),
+    )
+  }
+  createLevelRole(db, { guildId, level: 1, roleId: 'role-avisos' })
+  createLevelRole(db, { guildId, level: 3, roleId: 'role-eventos' })
+  createLevelRole(db, { guildId, level: 5, roleId: 'role-gaming' })
+
+  /* ---------------------------- #6 mensajes programados ----------------------- */
+  createScheduledMessage(db, {
+    guildId,
+    channelId: 'ch-general',
+    content:
+      'Recordatorio: el torneo arranca mañana a las 21:00. ¡No se lo pierdan!',
+    embedTitle: null,
+    embedDescription: null,
+    embedColor: null,
+    sendAt: new Date(Date.now() + 26 * 3_600_000).toISOString(),
+    createdBy: 'demo-user',
+    createdByTag: 'Faku',
+  })
+  const sentScheduled = createScheduledMessage(db, {
+    guildId,
+    channelId: 'ch-general',
+    content: '¡Gracias por participar del torneo del sábado!',
+    embedTitle: 'Torneo finalizado',
+    embedDescription:
+      'Felicitaciones a los finalistas y gracias a todos por jugar.',
+    embedColor: '#b7f36b',
+    sendAt: hoursAgo(20),
+    createdBy: 'demo-user',
+    createdByTag: 'Faku',
+  })
+  db.query(
+    "UPDATE scheduled_messages SET status = 'sent', sent_at = ? WHERE id = ?",
+  ).run(hoursAgo(20), sentScheduled.id)
+
+  /* ------------------------------ #7 encuestas/sorteos ------------------------ */
+  const openPoll = createPoll(db, {
+    guildId,
+    channelId: 'ch-general',
+    question: '¿Qué día prefieren para el próximo torneo?',
+    options: ['Viernes 21:00', 'Sábado 18:00', 'Sábado 21:00', 'Domingo 20:00'],
+    allowMultiple: false,
+    anonymous: false,
+    createdByTag: 'Faku',
+    endsAt: new Date(Date.now() + 2 * 24 * 3_600_000).toISOString(),
+  })
+  setPollMessageId(db, openPoll.id, 'demo-poll-msg-1')
+  togglePollVote(db, openPoll.id, 'demo-faku', 1)
+  togglePollVote(db, openPoll.id, 'demo-sofi', 1)
+  togglePollVote(db, openPoll.id, 'demo-lu', 2)
+  togglePollVote(db, openPoll.id, 'demo-nico', 3)
+
+  const closedPoll = createPoll(db, {
+    guildId,
+    channelId: 'ch-general',
+    question: '¿Usamos roles por nivel en el servidor?',
+    options: ['Sí', 'No'],
+    allowMultiple: false,
+    anonymous: true,
+    createdByTag: 'Faku',
+    endsAt: isoDaysAgo(3, 4),
+  })
+  setPollMessageId(db, closedPoll.id, 'demo-poll-msg-2')
+  togglePollVote(db, closedPoll.id, 'demo-faku', 0)
+  togglePollVote(db, closedPoll.id, 'demo-sofi', 0)
+  togglePollVote(db, closedPoll.id, 'demo-lu', 1)
+  closePoll(db, closedPoll.id)
+
+  const openGiveaway = createGiveaway(db, {
+    guildId,
+    channelId: 'ch-general',
+    prize: 'Suscripción Nitro de 1 mes',
+    description: 'Sorteamos un mes de Discord Nitro entre quienes participen.',
+    winnersCount: 1,
+    endsAt: new Date(Date.now() + 3 * 24 * 3_600_000).toISOString(),
+    requiredRoleId: 'role-eventos',
+    minLevel: 2,
+    createdByTag: 'Faku',
+  })
+  setGiveawayMessageId(db, openGiveaway.id, 'demo-giveaway-msg-1')
+  joinGiveaway(db, openGiveaway.id, 'demo-faku', 'faku')
+  joinGiveaway(db, openGiveaway.id, 'demo-sofi', 'sofi')
+  joinGiveaway(db, openGiveaway.id, 'demo-lu', 'lu.uy')
+
+  const endedGiveaway = createGiveaway(db, {
+    guildId,
+    channelId: 'ch-general',
+    prize: 'Skin para el próximo torneo',
+    description: 'Sorteo de lanzamiento del servidor.',
+    winnersCount: 2,
+    endsAt: isoDaysAgo(2, 8),
+    requiredRoleId: null,
+    minLevel: null,
+    createdByTag: 'Faku',
+  })
+  setGiveawayMessageId(db, endedGiveaway.id, 'demo-giveaway-msg-2')
+  joinGiveaway(db, endedGiveaway.id, 'demo-faku', 'faku')
+  joinGiveaway(db, endedGiveaway.id, 'demo-nico', 'nico_uy')
+  closeGiveaway(db, endedGiveaway.id, ['demo-nico', 'demo-faku'], 'ended')
 
   /* activity */
   const activities: [string, string | null, string, string][] = [

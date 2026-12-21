@@ -9,14 +9,32 @@ import { setBotStatus } from '@hades/core'
 import { handleAutoModExecution } from './automod.ts'
 import { commandData, handleChatInput } from './commands.ts'
 import { handleCustomCommand } from './customCommands.ts'
+import { handleMessageXp } from './levels.ts'
+import {
+  handleGuildMemberAdd as handleLogMemberAdd,
+  handleGuildMemberRemove as handleLogMemberRemove,
+  handleGuildMemberUpdate,
+  handleMessageDelete,
+  handleMessageUpdate,
+} from './logs.ts'
+import {
+  handleGiveawayButton,
+  handlePollButton,
+  startPollsAndGiveaways,
+} from './polls.ts'
 import { onReactionAdd, onReactionRemove } from './reactionRoles.ts'
 import { db, errorMessage } from './runtime.ts'
+import { startScheduledMessages } from './scheduler.ts'
 import {
   handleTicketButton,
   handleTicketChannelDelete,
   handleTicketModal,
   handleTicketSelect,
 } from './tickets.ts'
+import {
+  handleGuildMemberAdd as handleWelcomeMemberAdd,
+  handleGuildMemberRemove as handleWelcomeMemberRemove,
+} from './welcome.ts'
 
 const token = process.env.DISCORD_BOT_TOKEN
 if (!token) {
@@ -72,6 +90,8 @@ client.once(Events.ClientReady, async (readyClient) => {
   )
   heartbeat()
   setInterval(heartbeat, 30_000)
+  startScheduledMessages(readyClient)
+  startPollsAndGiveaways(readyClient)
   await Promise.all(
     [...readyClient.guilds.cache.keys()].map(registerGuildCommands),
   )
@@ -89,6 +109,10 @@ client.on(Events.InteractionCreate, async (interaction) => {
     } else if (interaction.isButton()) {
       if (interaction.customId.startsWith('ticket:'))
         await handleTicketButton(interaction)
+      else if (interaction.customId.startsWith('poll:'))
+        await handlePollButton(interaction)
+      else if (interaction.customId.startsWith('giveaway:'))
+        await handleGiveawayButton(interaction)
     } else if (interaction.isModalSubmit()) {
       if (interaction.customId.startsWith('ticket:'))
         await handleTicketModal(interaction)
@@ -115,8 +139,47 @@ client.on(Events.InteractionCreate, async (interaction) => {
 
 client.on(Events.MessageCreate, (message) => {
   if (!message.inGuild()) return
+  void handleMessageXp(message).catch((error) => {
+    console.warn('[bot] Error procesando XP:', errorMessage(error))
+  })
   void handleCustomCommand(message).catch((error) => {
     console.warn('[bot] Error en comando personalizado:', errorMessage(error))
+  })
+})
+
+client.on(Events.MessageUpdate, (oldMessage, newMessage) => {
+  void handleMessageUpdate(oldMessage, newMessage).catch((error) => {
+    console.warn('[bot] Error registrando edición:', errorMessage(error))
+  })
+})
+
+client.on(Events.MessageDelete, (message) => {
+  void handleMessageDelete(message).catch((error) => {
+    console.warn('[bot] Error registrando eliminación:', errorMessage(error))
+  })
+})
+
+client.on(Events.GuildMemberAdd, (member) => {
+  void handleWelcomeMemberAdd(member).catch((error) => {
+    console.warn('[bot] Error en bienvenida:', errorMessage(error))
+  })
+  void handleLogMemberAdd(member).catch((error) => {
+    console.warn('[bot] Error registrando ingreso:', errorMessage(error))
+  })
+})
+
+client.on(Events.GuildMemberRemove, (member) => {
+  void handleWelcomeMemberRemove(member).catch((error) => {
+    console.warn('[bot] Error en despedida:', errorMessage(error))
+  })
+  void handleLogMemberRemove(member).catch((error) => {
+    console.warn('[bot] Error registrando salida:', errorMessage(error))
+  })
+})
+
+client.on(Events.GuildMemberUpdate, (oldMember, newMember) => {
+  void handleGuildMemberUpdate(oldMember, newMember).catch((error) => {
+    console.warn('[bot] Error registrando roles:', errorMessage(error))
   })
 })
 

@@ -1,5 +1,5 @@
 import { useState } from 'react'
-import { Plus, Trash, Zap } from 'runeicons-react'
+import { Play, Plus, Trash, Zap } from 'runeicons-react'
 import { usePanel } from '../PanelContext.tsx'
 import { channelLabel, errorText, gql } from '../lib/api.ts'
 import { formatDurationSeconds } from '../lib/format.ts'
@@ -7,11 +7,16 @@ import {
   AUTOMOD_RULES_QUERY,
   CREATE_AUTOMOD_RULE,
   DELETE_AUTOMOD_RULE,
+  PREVIEW_AUTOMOD,
   UPDATE_AUTOMOD_RULE,
   UPDATE_GUILD_SETTINGS,
 } from '../lib/graphql.ts'
 import { useAutosave, useQuery } from '../lib/hooks.ts'
-import type { AutoModRule, GuildSettings } from '../lib/types.ts'
+import type {
+  AutoModPreview,
+  AutoModRule,
+  GuildSettings,
+} from '../lib/types.ts'
 import {
   Button,
   Card,
@@ -34,6 +39,7 @@ const TRIGGERS: Record<number, string> = {
   3: 'Spam',
   4: 'Contenido predefinido',
   5: 'Menciones masivas',
+  6: 'Enlaces',
 }
 
 const TRIGGER_OPTIONS = [
@@ -48,6 +54,10 @@ const TRIGGER_OPTIONS = [
       'Contenido predefinido · lenguaje ofensivo, contenido sexual o discriminación',
   },
   { value: '5', label: 'Menciones masivas · límite de menciones por mensaje' },
+  {
+    value: '6',
+    label: 'Enlaces · bloquea mensajes con enlaces e invitaciones',
+  },
 ]
 
 const PRESET_OPTIONS = [
@@ -124,6 +134,10 @@ export function AutoModSection() {
   const [editingId, setEditingId] = useState<string | null>(null)
   const [saving, setSaving] = useState(false)
   const [formError, setFormError] = useState<string | null>(null)
+  const [previewText, setPreviewText] = useState('')
+  const [preview, setPreview] = useState<AutoModPreview | null>(null)
+  const [previewError, setPreviewError] = useState<string | null>(null)
+  const [previewBusy, setPreviewBusy] = useState(false)
 
   const textChannels = resources.channels.filter(
     (channel) => channel.type === 'text' || channel.type === 'announcement',
@@ -226,6 +240,44 @@ export function AutoModSection() {
       notify(message, 'error')
     } finally {
       setSaving(false)
+    }
+  }
+
+  const runPreview = async () => {
+    setPreviewError(null)
+    if (!previewText.trim()) {
+      return setPreviewError('Escribí un texto de prueba para evaluar.')
+    }
+    const keywords = form.keywords
+      .split(/[\n,]/)
+      .map((word) => word.trim())
+      .filter(Boolean)
+    const input = {
+      name: form.name.trim() || 'Vista previa',
+      triggerType: form.triggerType,
+      keywordFilter: form.triggerType === 1 ? keywords : [],
+      presets: form.triggerType === 4 ? form.presets : [],
+      mentionLimit: form.triggerType === 5 ? form.mentionLimit : null,
+      allowList: editingRule?.allowList ?? [],
+      blockMessage: form.blockMessage,
+      alertChannelId: null,
+      timeoutSeconds: null,
+      enabled: true,
+      exemptRoles: [],
+      exemptChannels: [],
+    }
+    setPreviewBusy(true)
+    try {
+      const data = await gql<{ previewAutoMod: AutoModPreview }>(
+        PREVIEW_AUTOMOD,
+        { guildId, input, text: previewText },
+      )
+      setPreview(data.previewAutoMod)
+    } catch (error) {
+      const message = errorMessage(error)
+      setPreviewError(message)
+    } finally {
+      setPreviewBusy(false)
     }
   }
 
@@ -441,7 +493,7 @@ export function AutoModSection() {
         <Card>
           <CardHeader
             title="Reglas de AutoMod"
-            description={`${rules.length} regla(s) en Discord. Las excepciones de roles y canales se administran desde Discord.`}
+            description={`${rules.length} regla(s) en Discord. Las excepciones de roles y canales se administran desde Discord. Las ejecuciones de AutoMod quedan registradas en Logs de eventos.`}
           />
           {query.loading && !query.data ? (
             <div className="skeleton skeleton-block" />
@@ -504,7 +556,9 @@ export function AutoModSection() {
                             .join(', ')}`
                         : rule.triggerType === 5
                           ? `Máximo ${rule.mentionLimit ?? 5} menciones por mensaje`
-                          : 'Detecta mensajes repetidos o enviados demasiado rápido.'}
+                          : rule.triggerType === 6
+                            ? 'Bloquea mensajes con enlaces e invitaciones.'
+                            : 'Detecta mensajes repetidos o enviados demasiado rápido.'}
                   </p>
                   <div className="rule-actions-line">
                     {rule.blockMessage ? (
@@ -533,6 +587,58 @@ export function AutoModSection() {
           )}
         </Card>
       </div>
+
+      <Card>
+        <CardHeader
+          title="Vista previa de coincidencias"
+          description="Probá cómo evaluaría AutoMod un mensaje con el disparador y las acciones del formulario actual. No crea ni modifica reglas."
+        />
+        <div className="form-grid">
+          <TextAreaField
+            label="Texto de prueba"
+            rows={3}
+            placeholder="Escribí un mensaje para ver si AutoMod lo bloquearía."
+            value={previewText}
+            onChange={(event) => setPreviewText(event.target.value)}
+          />
+          {previewError ? (
+            <p className="form-error" role="alert">
+              {previewError}
+            </p>
+          ) : null}
+          <div className="form-actions">
+            <Button
+              variant="secondary"
+              icon={<Play size={15} aria-hidden="true" />}
+              busy={previewBusy}
+              onClick={() => void runPreview()}
+            >
+              Probar vista previa
+            </Button>
+          </div>
+        </div>
+        {preview ? (
+          <div className="preview-result">
+            <div className="item-title-line">
+              <Pill tone={preview.matched ? 'danger' : 'success'}>
+                {preview.matched ? 'El mensaje coincide' : 'Sin coincidencia'}
+              </Pill>
+              {preview.reason ? (
+                <span className="item-meta">{preview.reason}</span>
+              ) : null}
+            </div>
+            {preview.matches.length > 0 ? (
+              <ul className="check-list">
+                {preview.matches.map((match, index) => (
+                  <li key={`${match}-${index}`}>
+                    <code className="mono">{match}</code>
+                  </li>
+                ))}
+              </ul>
+            ) : null}
+          </div>
+        ) : null}
+      </Card>
 
       <div className="hint-row">
         <Trash size={14} aria-hidden="true" />

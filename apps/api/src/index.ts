@@ -5,9 +5,11 @@ import { createYoga } from 'graphql-yoga'
 import {
   getBotStatus,
   getTranscriptById,
+  getTranscriptShare,
   openDb,
   type Db,
   type Session,
+  type Transcript,
 } from '@hades/core'
 import {
   demoLogin,
@@ -54,6 +56,23 @@ function json(data: unknown, init: ResponseInit = {}): Response {
 
 function sessionFrom(request: Request, database: Db = db): Session | null {
   return sessionFromRequest(database, config, request)
+}
+
+function transcriptResponse(
+  transcript: Transcript,
+  download: boolean,
+): Response {
+  const fileName = transcript.fileName.replace(/[^a-zA-Z0-9._-]/g, '')
+  return new Response(transcript.html, {
+    headers: {
+      'Content-Type': 'text/html; charset=utf-8',
+      'Content-Disposition': `${download ? 'attachment' : 'inline'}; filename="${fileName}"`,
+      'Content-Security-Policy':
+        "default-src 'none'; style-src 'unsafe-inline'; img-src https: data:; base-uri 'none'; form-action 'none'",
+      'X-Content-Type-Options': 'nosniff',
+      'Referrer-Policy': 'no-referrer',
+    },
+  })
 }
 
 function serveStatic(pathname: string): Response {
@@ -169,16 +188,17 @@ const app = new Elysia()
     if (!session.guilds.some((guild) => guild.id === transcript.guildId)) {
       return new Response('Sin permiso.', { status: 403 })
     }
-    return new Response(transcript.html, {
-      headers: {
-        'Content-Type': 'text/html; charset=utf-8',
-        'Content-Disposition': `inline; filename="${transcript.fileName.replace(/[^a-zA-Z0-9._-]/g, '')}"`,
-        'Content-Security-Policy':
-          "default-src 'none'; style-src 'unsafe-inline'; img-src https: data:; base-uri 'none'; form-action 'none'",
-        'X-Content-Type-Options': 'nosniff',
-        'Referrer-Policy': 'no-referrer',
-      },
-    })
+    const download = new URL(request.url).searchParams.get('download') === '1'
+    return transcriptResponse(transcript, download)
+  })
+  .get('/transcripts/share/:token', ({ params }) => {
+    const share = getTranscriptShare(db, params.token)
+    if (!share)
+      return new Response('El enlace no existe o venció.', { status: 404 })
+    const transcript = getTranscriptById(db, share.transcriptId)
+    if (!transcript)
+      return new Response('Transcripción no encontrada.', { status: 404 })
+    return transcriptResponse(transcript, false)
   })
 
   /* -------------------------------- graphql -------------------------------- */

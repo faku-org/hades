@@ -11,12 +11,16 @@ import { useReducedMotion, useSpring } from 'motion/react'
 import {
   Activity,
   ArrowRight,
+  ChartPie,
   ChevronRight,
   CircleQuestionMark,
   Clipboard,
+  ClipboardList,
+  Clock,
   FileText,
   House,
   Menu,
+  MessageCircle,
   MessageSquareText,
   Moon,
   Puzzle,
@@ -24,6 +28,7 @@ import {
   ShieldCheck,
   SlidersVertical,
   Sun,
+  TrendingUp,
   UserPlus,
   Users,
   X,
@@ -50,12 +55,17 @@ import { CustomCommandsSection } from './sections/CustomCommandsSection.tsx'
 import { DashboardSection } from './sections/DashboardSection.tsx'
 import { DelegatedRolesSection } from './sections/DelegatedRolesSection.tsx'
 import { EmbedsSection } from './sections/EmbedsSection.tsx'
+import { EventLogsSection } from './sections/EventLogsSection.tsx'
+import { LevelsSection } from './sections/LevelsSection.tsx'
 import { ModerationSection } from './sections/ModerationSection.tsx'
+import { PollsSection } from './sections/PollsSection.tsx'
 import { ReactionRolesSection } from './sections/ReactionRolesSection.tsx'
+import { ScheduledSection } from './sections/ScheduledSection.tsx'
 import { TicketPanelsSection } from './sections/TicketPanelsSection.tsx'
 import { TicketsSection } from './sections/TicketsSection.tsx'
 import { TicketSettingsSection } from './sections/TicketSettingsSection.tsx'
 import { TranscriptsSection } from './sections/TranscriptsSection.tsx'
+import { WelcomeSection } from './sections/WelcomeSection.tsx'
 import { Button, Card, ErrorBlock } from './components/ui.tsx'
 import { GuildSwitcher } from './components/GuildSwitcher.tsx'
 import { PanelOnboarding } from './components/PanelOnboarding.tsx'
@@ -73,6 +83,11 @@ type SectionId =
   | 'tickets-transcripciones'
   | 'sanciones'
   | 'automod'
+  | 'logs'
+  | 'bienvenida'
+  | 'niveles'
+  | 'programados'
+  | 'encuestas'
   | 'roles'
   | 'delegados'
   | 'embeds'
@@ -133,11 +148,36 @@ const NAV: { label: string; items: NavItem[] }[] = [
         label: 'AutoMod',
         icon: <Zap size={17} aria-hidden="true" />,
       },
+      {
+        id: 'logs',
+        label: 'Logs',
+        icon: <ClipboardList size={17} aria-hidden="true" />,
+      },
     ],
   },
   {
     label: 'Comunidad',
     items: [
+      {
+        id: 'bienvenida',
+        label: 'Bienvenida',
+        icon: <MessageCircle size={17} aria-hidden="true" />,
+      },
+      {
+        id: 'niveles',
+        label: 'Niveles',
+        icon: <TrendingUp size={17} aria-hidden="true" />,
+      },
+      {
+        id: 'programados',
+        label: 'Programados',
+        icon: <Clock size={17} aria-hidden="true" />,
+      },
+      {
+        id: 'encuestas',
+        label: 'Encuestas',
+        icon: <ChartPie size={17} aria-hidden="true" />,
+      },
       {
         id: 'roles',
         label: 'Roles por reacción',
@@ -194,6 +234,16 @@ function sectionComponent(section: SectionId): ReactNode {
       return <ModerationSection />
     case 'automod':
       return <AutoModSection />
+    case 'logs':
+      return <EventLogsSection />
+    case 'bienvenida':
+      return <WelcomeSection />
+    case 'niveles':
+      return <LevelsSection />
+    case 'programados':
+      return <ScheduledSection />
+    case 'encuestas':
+      return <PollsSection />
     case 'roles':
       return <ReactionRolesSection />
     case 'delegados':
