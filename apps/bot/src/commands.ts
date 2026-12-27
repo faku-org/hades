@@ -14,8 +14,11 @@ import {
 import {
   addModCase,
   addWarning,
+  deleteWarning,
+  deleteWarningsForUser,
   formatDuration,
   getSettings,
+  getWarning,
   listWarnings,
   MAX_TIMEOUT_MS,
   parseDuration,
@@ -143,6 +146,27 @@ export const commandData = [
         .setName('usuario')
         .setDescription('De quién ver las advertencias')
         .setRequired(true),
+    ),
+  new SlashCommandBuilder()
+    .setName('unwarn')
+    .setDescription(
+      'Quita una advertencia de un miembro (o todas si no indicás ID).',
+    )
+    .setDefaultMemberPermissions(PermissionFlagsBits.ModerateMembers)
+    .addUserOption((option) =>
+      option
+        .setName('usuario')
+        .setDescription('A quién quitarle advertencias')
+        .setRequired(true),
+    )
+    .addIntegerOption((option) =>
+      option
+        .setName('id')
+        .setDescription(
+          'ID de la advertencia (ver /warnings); sin ID quita todas',
+        )
+        .setMinValue(1)
+        .setRequired(false),
     ),
   new SlashCommandBuilder()
     .setName('purge')
@@ -748,14 +772,71 @@ async function warnings(
     .setDescription(
       list
         .map(
-          (item, index) =>
-            `**${index + 1}.** ${item.reason}\n<t:${Math.floor(new Date(item.createdAt).getTime() / 1000)}:R> · ${item.moderatorTag}`,
+          (item) =>
+            `**#${item.id}** · ${item.reason}\n<t:${Math.floor(new Date(item.createdAt).getTime() / 1000)}:R> · ${item.moderatorTag}`,
         )
         .join('\n\n')
         .slice(0, 4096),
     )
     .setFooter({ text: `${list.length} advertencia(s) más reciente(s)` })
   await replyEmbed(interaction, embed)
+}
+
+async function unwarn(
+  interaction: ChatInputCommandInteraction,
+  guild: Guild,
+  actor: GuildMember,
+): Promise<void> {
+  const targetUser = interaction.options.getUser('usuario', true)
+  const warningId = interaction.options.getInteger('id')
+  const mod = moderator(interaction, actor)
+  let removed: number
+  if (warningId !== null) {
+    const warning = getWarning(db, guild.id, warningId)
+    if (!warning || warning.userId !== targetUser.id)
+      return reply(
+        interaction,
+        `${userTag(targetUser)} no tiene una advertencia con ID ${warningId}.`,
+      )
+    deleteWarning(db, guild.id, warningId)
+    removed = 1
+  } else {
+    removed = deleteWarningsForUser(db, guild.id, targetUser.id)
+    if (removed === 0)
+      return reply(
+        interaction,
+        `${userTag(targetUser)} no tiene advertencias registradas.`,
+      )
+  }
+  const summary =
+    warningId !== null
+      ? `Advertencia #${warningId} quitada a ${userTag(targetUser)}`
+      : `${removed} advertencia(s) quitada(s) a ${userTag(targetUser)}`
+  logActivity(guild.id, 'mod_action', mod, summary)
+  await sendLogEmbed(
+    guild,
+    modLogEmbed({
+      title: 'Advertencia quitada',
+      color: COLORS.warning,
+      fields: [
+        {
+          name: 'Usuario',
+          value: `<@${targetUser.id}> (${userTag(targetUser)})`,
+          inline: true,
+        },
+        {
+          name: 'Moderador',
+          value: `<@${actor.id}> (${mod.tag})`,
+          inline: true,
+        },
+        { name: 'Cantidad', value: String(removed), inline: true },
+      ],
+    }),
+  )
+  await reply(
+    interaction,
+    `Le quité ${removed} advertencia(s) a ${userTag(targetUser)}.`,
+  )
 }
 
 async function purge(
@@ -1050,7 +1131,7 @@ async function help(
     .setColor(COLORS.accent)
     .setDescription(
       [
-        '**Moderación:** `/ban`, `/kick`, `/timeout`, `/untimeout`, `/warn`, `/warnings`, `/purge`, `/slowmode`, `/lock`, `/unlock`',
+        '**Moderación:** `/ban`, `/kick`, `/timeout`, `/untimeout`, `/warn`, `/warnings`, `/unwarn`, `/purge`, `/slowmode`, `/lock`, `/unlock`',
         '**Información:** `/userinfo`, `/serverinfo`',
         '**Roles de amigo:** si tenés un rango configurado, `/amigo dar` y `/amigo quitar` otorgan o quitan tu rol de amigo.',
         `**Comandos personalizados:** usá el prefijo \`${settings.commandPrefix}\` (por ejemplo \`${settings.commandPrefix}reglas\`).`,
@@ -1088,6 +1169,8 @@ export async function handleChatInput(
         return await warn(interaction, guild, actor)
       case 'warnings':
         return await warnings(interaction, guild)
+      case 'unwarn':
+        return await unwarn(interaction, guild, actor)
       case 'purge':
         return await purge(interaction, guild, actor)
       case 'slowmode':

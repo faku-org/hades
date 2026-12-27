@@ -558,6 +558,7 @@ export function createChatInputInteraction(input: {
   user: FakeUser
   subcommand?: string
   users?: Record<string, FakeUser>
+  integers?: Record<string, number>
 }) {
   const replies: Record<string, unknown>[] = []
   const interaction = {
@@ -572,7 +573,7 @@ export function createChatInputInteraction(input: {
       getSubcommand: () => input.subcommand ?? '',
       getUser: (name: string) => input.users?.[name] ?? null,
       getString: () => null,
-      getInteger: () => null,
+      getInteger: (name: string) => input.integers?.[name] ?? null,
       getBoolean: () => null,
     },
     isRepliable: () => true,

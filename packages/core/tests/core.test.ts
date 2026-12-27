@@ -11,7 +11,11 @@ import {
   createOAuthState,
   createTicket,
   deleteDelegatedRole,
+  deleteWarning,
+  deleteWarningsForUser,
+  getWarning,
   listDelegatedRoles,
+  listWarnings,
   listDelegatedRolesForGranterRoles,
   getCustomCommand,
   getSettings,
@@ -185,7 +189,7 @@ describe('base de datos', () => {
     })
     expect(t2.number).toBe(2)
 
-    addWarning(db, {
+    const warning = addWarning(db, {
       guildId: 'g1',
       userId: 'u1',
       userTag: 'faku',
@@ -193,6 +197,31 @@ describe('base de datos', () => {
       moderatorTag: 'mod',
       reason: 'spam',
     })
+    expect(getWarning(db, 'g1', warning.id)?.reason).toBe('spam')
+    expect(getWarning(db, 'g2', warning.id)).toBeNull()
+    expect(listWarnings(db, 'g1', 'u1').length).toBe(1)
+    expect(deleteWarning(db, 'g2', warning.id)).toBe(false)
+    expect(deleteWarning(db, 'g1', warning.id)).toBe(true)
+    expect(deleteWarning(db, 'g1', warning.id)).toBe(false)
+    addWarning(db, {
+      guildId: 'g1',
+      userId: 'u1',
+      userTag: 'faku',
+      moderatorId: 'm',
+      moderatorTag: 'mod',
+      reason: 'otra',
+    })
+    addWarning(db, {
+      guildId: 'g1',
+      userId: 'u2',
+      userTag: 'otro',
+      moderatorId: 'm',
+      moderatorTag: 'mod',
+      reason: 'ajena',
+    })
+    expect(deleteWarningsForUser(db, 'g1', 'u1')).toBe(1)
+    expect(listWarnings(db, 'g1', 'u1').length).toBe(0)
+    expect(listWarnings(db, 'g1', 'u2').length).toBe(1)
     expect(updated.ticketCounter).toBe(0)
     expect(getSettings(db, 'g1').ticketCounter).toBe(2)
 
