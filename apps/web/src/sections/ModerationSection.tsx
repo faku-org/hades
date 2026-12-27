@@ -1,9 +1,9 @@
 import { ShieldCheck } from 'runeicons-react'
 import { useState } from 'react'
 import { usePanel } from '../PanelContext.tsx'
-import { gql } from '../lib/api.ts'
+import { errorText, gql } from '../lib/api.ts'
 import { formatDateTime, formatDurationSeconds } from '../lib/format.ts'
-import { MODERATION_QUERY } from '../lib/graphql.ts'
+import { DELETE_WARNING, MODERATION_QUERY } from '../lib/graphql.ts'
 import { useQuery } from '../lib/hooks.ts'
 import type { ModCase, Warning } from '../lib/types.ts'
 import {
@@ -11,6 +11,7 @@ import {
   Card,
   EmptyState,
   ErrorBlock,
+  InlineConfirm,
   Pill,
   SectionHeader,
   Tabs,
@@ -32,7 +33,7 @@ const ACTION_META: Record<
 }
 
 export function ModerationSection() {
-  const { guildId } = usePanel()
+  const { guildId, notify } = usePanel()
   const [tab, setTab] = useState('cases')
   const query = useQuery<{ modCases: ModCase[]; warnings: Warning[] }>(
     () =>
@@ -43,6 +44,16 @@ export function ModerationSection() {
   )
   const cases = query.data?.modCases ?? []
   const warnings = query.data?.warnings ?? []
+
+  const removeWarning = async (warning: Warning) => {
+    try {
+      await gql(DELETE_WARNING, { guildId, id: warning.id })
+      notify(`Advertencia #${warning.id} eliminada.`, 'success')
+      await query.refetch()
+    } catch (error) {
+      notify(errorText(error), 'error')
+    }
+  }
 
   return (
     <>
@@ -149,6 +160,7 @@ export function ModerationSection() {
                 <th>Moderador</th>
                 <th>Motivo</th>
                 <th>Fecha</th>
+                <th>Acciones</th>
               </tr>
             </thead>
             <tbody>
@@ -158,6 +170,13 @@ export function ModerationSection() {
                   <td className="nowrap">{item.moderatorTag}</td>
                   <td className="cell-grow">{item.reason}</td>
                   <td className="nowrap">{formatDateTime(item.createdAt)}</td>
+                  <td className="nowrap">
+                    <InlineConfirm
+                      label="Quitar"
+                      confirmLabel="¿Quitar advertencia?"
+                      onConfirm={() => removeWarning(item)}
+                    />
+                  </td>
                 </tr>
               ))}
             </tbody>

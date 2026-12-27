@@ -1129,6 +1129,45 @@ export function listWarnings(
   }))
 }
 
+export function getWarning(
+  db: Db,
+  guildId: string,
+  id: number,
+): Warning | null {
+  const row = db
+    .query('SELECT * FROM warnings WHERE guild_id = ? AND id = ?')
+    .get(guildId, id) as WarningRow | null
+  if (!row) return null
+  return {
+    id: row.id,
+    guildId: row.guild_id,
+    userId: row.user_id,
+    userTag: row.user_tag,
+    moderatorId: row.moderator_id,
+    moderatorTag: row.moderator_tag,
+    reason: row.reason,
+    createdAt: row.created_at,
+  }
+}
+
+export function deleteWarning(db: Db, guildId: string, id: number): boolean {
+  const result = db
+    .query('DELETE FROM warnings WHERE guild_id = ? AND id = ?')
+    .run(guildId, id)
+  return result.changes > 0
+}
+
+export function deleteWarningsForUser(
+  db: Db,
+  guildId: string,
+  userId: string,
+): number {
+  const result = db
+    .query('DELETE FROM warnings WHERE guild_id = ? AND user_id = ?')
+    .run(guildId, userId)
+  return Number(result.changes)
+}
+
 export function addModCase(
   db: Db,
   input: {

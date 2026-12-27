@@ -30,6 +30,7 @@ import {
   deleteTicketPanel as dbDeleteTicketPanel,
   deleteTranscriptMarker,
   deleteTranscriptReference,
+  deleteWarning,
   type Db,
   getBotStatus,
   getCustomCommand,
@@ -2501,6 +2502,29 @@ builder.mutationType({
           })
           return created
         }),
+    }),
+
+    deleteWarning: t.field({
+      type: 'Boolean',
+      args: {
+        guildId: t.arg.id({ required: true }),
+        id: t.arg.id({ required: true }),
+      },
+      resolve: (_root, args, ctx) => {
+        const { session, guildId } = requireGuild(ctx, String(args.guildId))
+        const id = Number(args.id)
+        if (!Number.isInteger(id) || id < 1) fail('La advertencia no existe.')
+        const deleted = deleteWarning(ctx.db, guildId, id)
+        if (!deleted) fail('La advertencia no existe.')
+        addActivity(ctx.db, {
+          guildId,
+          type: 'warning_deleted',
+          actorId: session.userId,
+          actorTag: session.username,
+          summary: `Advertencia #${id} eliminada`,
+        })
+        return true
+      },
     }),
 
     deleteLevelRole: t.field({

@@ -78,6 +78,12 @@ export const MODERATION_QUERY = `
   }
 `
 
+export const DELETE_WARNING = `
+  mutation DeleteWarning($guildId: ID!, $id: ID!) {
+    deleteWarning(guildId: $guildId, id: $id)
+  }
+`
+
 export const REACTION_ROLES_QUERY = `
   query ReactionRoles($guildId: ID!) {
     reactionRoleGroups(guildId: $guildId) {

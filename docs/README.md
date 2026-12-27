@@ -6,6 +6,7 @@
 | [ARCHITECTURE.md](../ARCHITECTURE.md)                        | Forma del sistema, datos, calidad, deploy y desviaciones          |
 | [DESIGN.md](../DESIGN.md)                                    | Tema, componentes, pantallas, movimiento y decisiones visuales    |
 | [deploy.md](deploy.md)                                       | Workflow de deploy, runner self-hosted, Blue/Green y rollback     |
+| [fixes-2026-12-26-v0.2.0](fixes-2026-12-26-v0.2.0/README.md) | Acceso al panel, sincronización local/VPS y quitar sanciones      |
 | [fixes-2026-12-20-v0.2.0](fixes-2026-12-20-v0.2.0/README.md) | Issues #1–#12: features, tests, deploy y contenido de Centrum     |
 | [fixes-2026-12-20-v0.1.4](fixes-2026-12-20-v0.1.4/README.md) | Sidebar, desplegables propios, auditoría y onboarding del kit     |
 | [fixes-2026-12-20-v0.1.3](fixes-2026-12-20-v0.1.3/README.md) | Selectores propios, sidebar flotante y fixes de layout            |
